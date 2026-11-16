@@ -6,13 +6,21 @@ require_role("staff");
 $is_emergency = "(incidents.is_emergency = 1 OR incidents.priority IN ('Critical','Urgent'))";
 $needs_action = "incidents.status IN ('pending','in_progress')";
 
+// turns minutes into "15 min", "3 hr", "2 days"
+function waiting_text($mins) {
+    if ($mins < 60) return $mins . " min";
+    if ($mins < 1440) return floor($mins / 60) . " hr";
+    $d = floor($mins / 1440);
+    return $d . " day" . ($d > 1 ? "s" : "");
+}
+
 
 $status = $conn->real_escape_string($_GET['status'] ?? '');
 $date   = $conn->real_escape_string($_GET['date'] ?? '');
 $type   = $_GET['type'] ?? '';
 
 // LEFT JOIN so reports from guests (user_id = NULL) still show up
-$sql = "SELECT incidents.*, users.full_name FROM incidents LEFT JOIN users ON incidents.user_id = users.user_id WHERE incidents.status != 'resolved'";
+$sql = "SELECT incidents.*, users.full_name, TIMESTAMPDIFF(MINUTE, incidents.created_at, NOW()) AS mins FROM incidents LEFT JOIN users ON incidents.user_id = users.user_id WHERE incidents.status NOT IN ('resolved','cancelled','invalid','duplicate','outside_area')";
 if ($status != '') $sql .= " AND incidents.status = '$status'";
 if ($date != '') $sql .= " AND DATE(incidents.created_at) = '$date'";
 if ($type == 'emergency') $sql .= " AND $is_emergency";
@@ -38,6 +46,12 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
   <title>Dashboard - Barangay Staff</title>
   <link rel="stylesheet" href="resident_dashboard_style.css">
   <link rel="stylesheet" href="staff_style.css">
+  <style>
+    .mini-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 20px; }
+    @media (max-width: 768px) { .mini-grid { grid-template-columns: 1fr; } }
+    .wait-tag { font-size: 12px; font-weight: bold; color: #9c4221; background: #feebc8; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
+    .wait-tag.late { color: #c53030; background: #fed7d7; }
+  </style>
 </head>
 <body>
 
@@ -82,6 +96,18 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
     </div>
   </div>
 
+  <!-- today / this week -->
+  <div class="mini-grid">
+    <div class="stat-card">
+      <div class="num"><?php echo total($conn, "DATE(created_at) = CURDATE()"); ?></div>
+      <div class="label">Reported today</div>
+    </div>
+    <div class="stat-card">
+      <div class="num"><?php echo total($conn, "YEARWEEK(created_at, 1) = YEARWEEK(CURDATE(), 1)"); ?></div>
+      <div class="label">Reported this week</div>
+    </div>
+  </div>
+
   <div class="card">
     <h3>Incidents</h3>
 
@@ -97,9 +123,7 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
       <select name="status">
         <option value="">All Status</option>
         <?php
-        $statuses = ["pending" => "Pending", "in_progress" => "In Progress",
-                     "cancelled" => "Cancelled", "invalid" => "Invalid", "duplicate" => "Duplicate",
-                     "outside_area" => "Outside area"];
+        $statuses = ["pending" => "Pending", "in_progress" => "In Progress"];
         foreach ($statuses as $value => $label) {
             $sel = ($status == $value) ? "selected" : "";
             echo "<option value=\"$value\" $sel>$label</option>";
@@ -116,12 +140,12 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
         <thead>
           <tr>
             <th>Ref no.</th><th>Type</th><th>Location</th><th>Reporter</th>
-            <th>Priority</th><th>Status</th><th>Date</th><th>Action</th>
+            <th>Priority</th><th>Status</th><th>Date</th><th>Open for</th><th>Action</th>
           </tr>
         </thead>
         <tbody>
         <?php if ($result->num_rows == 0): ?>
-          <tr><td colspan="8" style="text-align:center; color:#718096; padding:30px;">No reports found.</td></tr>
+          <tr><td colspan="9" style="text-align:center; color:#718096; padding:30px;">No reports found.</td></tr>
         <?php endif; ?>
 
         <?php while ($row = $result->fetch_assoc()): ?>
@@ -137,6 +161,7 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
             <td><?php echo htmlspecialchars($row['priority'] ?? ''); ?></td>
             <td><span class="status-badge <?php echo badge($row['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $row['status'])); ?></span></td>
             <td><?php echo date('m/d/Y', strtotime($row['created_at'])); ?></td>
+            <td><span class="wait-tag <?php if ($row['mins'] >= 1440) echo 'late'; ?>"><?php echo waiting_text($row['mins']); ?></span></td>
             <td><a href="incident_details.php?id=<?php echo $row['incident_id']; ?>" class="btn" style="padding:5px 12px; font-size:12px;">Open</a></td>
           </tr>
         <?php endwhile; ?>
