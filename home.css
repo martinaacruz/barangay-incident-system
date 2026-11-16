@@ -1,0 +1,152 @@
+/* home.css - for the home page */
+
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    background: #f2f6fc;
+}
+
+.header {
+    background: #1e56a0;
+    color: white;
+    padding: 10px 30px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.header h2 {
+    margin: 0;
+}
+
+.header a {
+    color: white;
+    margin-left: 15px;
+    text-decoration: none;
+}
+
+.main {
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 40px 30px;
+}
+
+.left {
+    width: 45%;
+}
+
+.right {
+    width: 280px;
+    background: white;
+    padding: 20px;
+    border: 1px solid #ccc;
+}
+
+.right input {
+    width: 95%;
+    padding: 6px;
+}
+
+.right button {
+    background: #1e56a0;
+    color: white;
+    border: none;
+    padding: 8px 20px;
+    cursor: pointer;
+}
+
+.button {
+    display: inline-block;
+    background: #1e56a0;
+    color: white;
+    padding: 10px 20px;
+    text-decoration: none;
+}
+
+.info {
+    background: white;
+    padding: 20px 30px;
+    margin: 0 30px;
+    border: 1px solid #ccc;
+}
+
+.success {
+    color: green;
+}
+
+.footer {
+    text-align: center;
+    padding: 20px;
+    font-size: 14px;
+}
+
+/* for the register page */
+.form-page {
+    display: flex;
+    justify-content: center;
+    padding: 40px 30px;
+}
+
+.form-page .right {
+    width: 340px;
+}
+
+.form-page select {
+    padding: 6px;
+}
+
+/* small red error under each text field */
+.field {
+    margin-bottom: 10px;
+}
+
+.field-error {
+    display: block;
+    color: red;
+    font-size: 12px;
+    min-height: 16px;
+}
+
+.hint {
+    display: block;
+    font-size: 12px;
+    color: #555;
+}
+
+/* minor emergency button */
+.button.emergency {
+    background: #d9534f;
+}
+
+.small-note {
+    font-size: 13px;
+    color: #555;
+}
+
+/* minor vs serious emergency guide */
+.types {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+
+.type-box {
+    flex: 1;
+    min-width: 250px;
+    padding: 10px 20px;
+    border: 1px solid #ccc;
+}
+
+.type-box.minor {
+    border-left: 5px solid #1e56a0;
+}
+
+.type-box.serious {
+    border-left: 5px solid #d9534f;
+    background: #ffe9e9;
+}
+
+.type-box h4 {
+    margin-bottom: 5px;
+}

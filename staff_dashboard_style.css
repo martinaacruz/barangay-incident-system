@@ -1,0 +1,104 @@
+
+:root {
+  --primary: #1E3A8A;
+  --primary-hover: #2563EB;
+  --danger: #DC2626;
+  --bg: #F3F4F6;
+  --text: #1F2937;
+}
+
+body {
+  font-family: Poppins, Arial, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  margin: 0;
+}
+
+.navbar {
+  background: var(--primary);
+  color: white;
+  padding: 16px 24px;
+  display: flex;
+  justify-content: space-between;
+}
+.navbar a {
+  color: white;
+  margin-left: 16px;
+  text-decoration: none;
+}
+
+.container {
+  max-width: 900px;
+  margin: 24px auto;
+  padding: 0 16px;
+}
+
+.card {
+  background: white;
+  border-radius: 12px;
+  padding: 20px;
+  margin-bottom: 24px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+}
+
+button, .btn {
+  background: var(--primary);
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 20px;
+  cursor: pointer;
+  text-decoration: none;
+  font-size: 14px;
+}
+button:hover, .btn:hover {
+  background: var(--primary-hover);
+}
+
+input, select, textarea {
+  padding: 8px;
+  border: 1px solid #D1D5DB;
+  border-radius: 8px;
+  margin-bottom: 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+.filters input, .filters select {
+  width: auto;
+  margin-right: 8px;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+th {
+  background: var(--primary);
+  color: white;
+  text-align: left;
+  padding: 10px;
+}
+td {
+  padding: 10px;
+  border-bottom: 1px solid #E5E7EB;
+}
+tr:nth-child(even) {
+  background: #F9FAFB;
+}
+
+.badge {
+  color: white;
+  padding: 4px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+}
+.received { background: #F59E0B; }
+.review { background: #3B82F6; }
+.resolved { background: #16A34A; }
+.rejected { background: #6B7280; }
+
+.history p {
+  border-left: 3px solid var(--primary-hover);
+  padding-left: 10px;
+  margin: 8px 0;
+}
