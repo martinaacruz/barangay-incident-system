@@ -40,25 +40,26 @@ CREATE TABLE `incidents` (
   `is_emergency` tinyint(1) NOT NULL DEFAULT 0,
   `inside_malagasang` varchar(3) NOT NULL DEFAULT 'Yes',
   `date_time` datetime DEFAULT NULL,
-  `photo` varchar(255) DEFAULT NULL
+  `photo` varchar(255) DEFAULT NULL,
+  `resolved_notified` tinyint(1) NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `incidents`
 --
 
-INSERT INTO `incidents` (`incident_id`, `user_id`, `category`, `description`, `location`, `priority`, `status`, `ambulance_status`, `created_at`, `is_emergency`, `inside_malagasang`, `date_time`, `photo`) VALUES
-(1, 3, 'Noise Complaint', 'karaoke at 12am', 'malagasang', 'Minor', 'pending', 'none', '2026-11-02 14:28:43', 0, 'Yes', NULL, NULL),
-(2, 3, 'Road Damage', 'fssvddsvd', 'malagasang', 'Critical', 'resolved', 'dispatched', '2026-11-02 14:30:32', 0, 'Yes', NULL, NULL),
-(3, 3, 'Theft', '32223', 'malagasang', 'Minor', 'pending', 'none', '2026-11-03 02:22:48', 0, 'Yes', NULL, NULL),
-(4, 4, 'Noise Complaint', 'mm', 'jade', 'Minor', 'pending', 'none', '2026-11-08 16:35:53', 0, 'Yes', NULL, NULL),
-(5, 4, 'Flooding / Drainage', 'dzsd', 'jade', 'Minor', 'pending', 'none', '2026-11-08 16:36:12', 0, 'Yes', NULL, NULL),
-(6, 4, 'Noise Complaint', 'ff', 'Malagasang (Lat: 14.420201, Lng: 120.924016)', 'Minor', 'resolved', 'none', '2026-11-08 16:40:40', 0, 'Yes', NULL, NULL),
-(7, 4, 'Flooding / Drainage', 'dad', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Critical', 'resolved', 'requested', '2026-11-08 16:50:52', 0, 'Yes', NULL, NULL),
-(8, 4, 'Theft', 'dh', 'Malagasang (Lat: 14.418487, Lng: 120.924780)', 'Urgent', 'invalid', 'dispatched', '2026-11-08 16:56:55', 0, 'Yes', NULL, NULL),
-(9, 4, 'Fire', 'firee', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Minor', 'resolved', 'en_route', '2026-11-09 10:52:42', 1, 'Yes', '2026-11-09 11:51:00', '1794221562_RobloxScreenShot20261006_004310485.png'),
-(10, 4, 'Fire', 'Mobile: Not provided', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Minor', 'resolved', 'none', '2026-11-09 10:53:30', 1, 'Yes', NULL, NULL),
-(11, 4, 'Theft', 'fsf', 'jade', 'Minor', 'pending', 'dispatched', '2026-11-09 11:29:51', 0, 'Yes', '2026-11-09 12:29:00', '1794223791_Roblox-2026-10-27T14_55_10.887Z.mp4');
+INSERT INTO `incidents` (`incident_id`, `user_id`, `category`, `description`, `location`, `priority`, `status`, `ambulance_status`, `created_at`, `is_emergency`, `inside_malagasang`, `date_time`, `photo`, `resolved_notified`) VALUES
+(1, 3, 'Noise Complaint', 'karaoke at 12am', 'malagasang', 'Minor', 'pending', 'none', '2026-11-02 14:28:43', 0, 'Yes', NULL, NULL, 0),
+(2, 3, 'Road Damage', 'fssvddsvd', 'malagasang', 'Critical', 'resolved', 'dispatched', '2026-11-02 14:30:32', 0, 'Yes', NULL, NULL, 0),
+(3, 3, 'Theft', '32223', 'malagasang', 'Minor', 'pending', 'none', '2026-11-03 02:22:48', 0, 'Yes', NULL, NULL, 0),
+(4, 4, 'Noise Complaint', 'mm', 'jade', 'Minor', 'pending', 'none', '2026-11-08 16:35:53', 0, 'Yes', NULL, NULL, 0),
+(5, 4, 'Flooding / Drainage', 'dzsd', 'jade', 'Minor', 'pending', 'none', '2026-11-08 16:36:12', 0, 'Yes', NULL, NULL, 0),
+(6, 4, 'Noise Complaint', 'ff', 'Malagasang (Lat: 14.420201, Lng: 120.924016)', 'Minor', 'resolved', 'none', '2026-11-08 16:40:40', 0, 'Yes', NULL, NULL, 0),
+(7, 4, 'Flooding / Drainage', 'dad', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Critical', 'resolved', 'requested', '2026-11-08 16:50:52', 0, 'Yes', NULL, NULL, 0),
+(8, 4, 'Theft', 'dh', 'Malagasang (Lat: 14.418487, Lng: 120.924780)', 'Urgent', 'invalid', 'dispatched', '2026-11-08 16:56:55', 0, 'Yes', NULL, NULL, 0),
+(9, 4, 'Fire', 'firee', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Minor', 'resolved', 'en_route', '2026-11-09 10:52:42', 1, 'Yes', '2026-11-09 11:51:00', '1794221562_RobloxScreenShot20261006_004310485.png', 0),
+(10, 4, 'Fire', 'Mobile: Not provided', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Minor', 'resolved', 'none', '2026-11-09 10:53:30', 1, 'Yes', NULL, NULL, 0),
+(11, 4, 'Theft', 'fsf', 'jade', 'Minor', 'pending', 'dispatched', '2026-11-09 11:29:51', 0, 'Yes', '2026-11-09 12:29:00', '1794223791_Roblox-2026-10-27T14_55_10.887Z.mp4', 0);
 
 -- --------------------------------------------------------
 

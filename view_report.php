@@ -36,12 +36,30 @@ if (!$report) {
     exit;
 }
 
-$is_emerg = (isset($report['is_emergency']) && $report['is_emergency'] == 1) || (strpos($report['description'], 'EMERGENCY') !== false);
+$staff_remark = '';
+$rem_stmt = $conn->prepare("SELECT remarks FROM status_logs WHERE incident_id = ? AND remarks IS NOT NULL AND TRIM(remarks) != '' AND LOWER(TRIM(remarks)) != 'report submitted' ORDER BY log_id DESC LIMIT 1");
+if ($rem_stmt) {
+    $rem_stmt->bind_param("i", $incident_id);
+    $rem_stmt->execute();
+    $rem_res = $rem_stmt->get_result();
+    if ($rem_row = $rem_res->fetch_assoc()) {
+        $staff_remark = trim((string)$rem_row['remarks']);
+    }
+    $rem_stmt->close();
+}
+
+$report_priority = trim((string)($report['priority'] ?? ''));
+if ($report_priority === '') {
+    $report_priority = 'Minor';
+}
+
+$is_emerg = (isset($report['is_emergency']) && (int)$report['is_emergency'] === 1) || (strpos((string)($report['description'] ?? ''), 'EMERGENCY') !== false);
 
 $desc_raw = $report['description'] ?? '';
 $main_desc = $desc_raw;
+$specific_type = 'N/A';
 $inside_val = 'Yes';
-$time_val = $report['created_at'];
+$time_val = $report['date_time'] ?: $report['created_at'];
 
 $clean_location = $report['location'] ?? '';
 if (strpos($clean_location, 'Location:') !== false) {
@@ -64,6 +82,23 @@ if (strpos($desc_raw, 'Inside Barangay:') !== false) {
         }
     }
 }
+
+if (strpos($main_desc, 'Specific Type:') === 0) {
+    $spec_parts = explode('|', $main_desc, 2);
+    $specific_type = trim(str_replace('Specific Type:', '', $spec_parts[0]));
+    $main_desc = isset($spec_parts[1]) ? trim($spec_parts[1]) : '';
+}
+
+function view_priority_badge_style($priority) {
+    $p = strtolower(trim((string)$priority));
+    if ($p === 'critical') {
+        return "background:#fed7d7; color:#9b2c2c;";
+    }
+    if ($p === 'urgent') {
+        return "background:#feebc8; color:#9c4221;";
+    }
+    return "background:#edf2f7; color:#2d3748;";
+}
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -71,7 +106,7 @@ if (strpos($desc_raw, 'Inside Barangay:') !== false) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>View Report Details - Barangay Malagasang 1-D</title>
-  <link rel="stylesheet" href="resident_dashboard_style.css">
+  <link rel="stylesheet" href="resident_style.css">
   <style>
     .btn-back {
       display: inline-flex;
@@ -104,6 +139,31 @@ if (strpos($desc_raw, 'Inside Barangay:') !== false) {
       margin-left: 10px;
       vertical-align: middle;
       display: inline-block;
+    }
+
+    .priority-badge {
+      display: inline-block;
+      font-size: 12px;
+      font-weight: bold;
+      padding: 4px 10px;
+      border-radius: 5px;
+      white-space: nowrap;
+    }
+
+    .desc-priority-split {
+      margin-top: 15px;
+      display: grid;
+      grid-template-columns: 2fr 1fr;
+      gap: 15px;
+      align-items: start;
+      font-size: 14px;
+      color: #2d3748;
+    }
+
+    @media (max-width: 768px) {
+      .desc-priority-split {
+        grid-template-columns: 1fr;
+      }
     }
 
     .evidence-thumbnail {
@@ -235,13 +295,22 @@ if (strpos($desc_raw, 'Inside Barangay:') !== false) {
               <h3 style="margin-bottom: 15px;">Your report details</h3>
               <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px; font-size: 14px; color: #2d3748;">
                 <div><strong>Incident Type:</strong> <?php echo htmlspecialchars($report['category']); ?></div>
-                <div><strong>Date & Time:</strong> <?php echo htmlspecialchars($time_val); ?></div>
+                <div><strong>Specific Type:</strong> <?php echo htmlspecialchars($specific_type); ?></div>
                 <div><strong>Happened inside Barangay 1-D:</strong> <?php echo htmlspecialchars($inside_val); ?></div>
                 <div><strong>Location:</strong> <?php echo htmlspecialchars($clean_location); ?></div>
               </div>
-              <div style="margin-top: 15px; font-size: 14px; color: #2d3748;">
-                <strong>Description:</strong> 
-                <p style="margin-top: 5px; color: #4a5568; background: #f7fafc; padding: 10px; border-radius: 6px;"><?php echo htmlspecialchars($main_desc); ?></p>
+
+              <div class="desc-priority-split">
+                <div>
+                  <strong>Description:</strong>
+                  <p style="margin-top: 5px; margin-bottom: 0; color: #4a5568; background: #f7fafc; padding: 10px; border-radius: 6px;"><?php echo htmlspecialchars($main_desc); ?></p>
+                </div>
+                <div>
+                  <strong>Priority Level:</strong>
+                  <div style="margin-top: 5px; background: #f7fafc; padding: 10px; border-radius: 6px;">
+                    <span class="priority-badge" style="<?php echo view_priority_badge_style($report_priority); ?>"><?php echo htmlspecialchars($report_priority); ?></span>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -249,7 +318,11 @@ if (strpos($desc_raw, 'Inside Barangay:') !== false) {
           <div style="display: flex; flex-direction: column; gap: 20px;">
             <div class="card">
               <h3 style="margin-bottom: 10px;">Staff remarks</h3>
-              <p style="font-size: 13px; color: #4a5568;">No remarks from the staff yet. Please stay safe.</p>
+              <?php if ($staff_remark !== ''): ?>
+                <p style="font-size: 13px; color: #2d3748; background: #f7fafc; padding: 10px; border-radius: 6px; margin: 0;"><?php echo htmlspecialchars($staff_remark); ?></p>
+              <?php else: ?>
+                <p style="font-size: 13px; color: #4a5568; margin: 0;">No remarks from the staff yet. Please stay safe.</p>
+              <?php endif; ?>
             </div>
 
             <?php if (!empty($report['ambulance_status'])): ?>

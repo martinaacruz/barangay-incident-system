@@ -3,10 +3,9 @@ require_once "db.php";
 require_once "functions.php";
 require_role("staff");
 
-$is_emergency = "(incidents.is_emergency = 1 OR incidents.priority IN ('Critical','Urgent'))";
+$is_emergency = "(incidents.is_emergency = 1 OR incidents.description LIKE '%EMERGENCY%')";
 $needs_action = "incidents.status IN ('pending','in_progress')";
 
-// turns minutes into "15 min", "3 hr", "2 days"
 function waiting_text($mins) {
     if ($mins < 60) return $mins . " min";
     if ($mins < 1440) return floor($mins / 60) . " hr";
@@ -14,12 +13,21 @@ function waiting_text($mins) {
     return $d . " day" . ($d > 1 ? "s" : "");
 }
 
+function priority_badge_style($priority) {
+    $p = strtolower(trim((string)$priority));
+    if ($p === 'critical') {
+        return "background:#fed7d7; color:#9b2c2c;";
+    }
+    if ($p === 'urgent') {
+        return "background:#feebc8; color:#9c4221;";
+    }
+    return "background:#edf2f7; color:#2d3748;";
+}
 
 $status = $conn->real_escape_string($_GET['status'] ?? '');
 $date   = $conn->real_escape_string($_GET['date'] ?? '');
 $type   = $_GET['type'] ?? '';
 
-// LEFT JOIN so reports from guests (user_id = NULL) still show up
 $sql = "SELECT incidents.*, users.full_name, TIMESTAMPDIFF(MINUTE, incidents.created_at, NOW()) AS mins FROM incidents LEFT JOIN users ON incidents.user_id = users.user_id WHERE incidents.status NOT IN ('resolved','cancelled','invalid','duplicate','outside_area')";
 if ($status != '') $sql .= " AND incidents.status = '$status'";
 if ($date != '') $sql .= " AND DATE(incidents.created_at) = '$date'";
@@ -44,13 +52,14 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - Barangay Staff</title>
-  <link rel="stylesheet" href="resident_dashboard_style.css">
+  <link rel="stylesheet" href="resident_style.css">
   <link rel="stylesheet" href="staff_style.css">
   <style>
     .mini-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 20px; }
     @media (max-width: 768px) { .mini-grid { grid-template-columns: 1fr; } }
     .wait-tag { font-size: 12px; font-weight: bold; color: #9c4221; background: #feebc8; padding: 2px 8px; border-radius: 4px; white-space: nowrap; }
     .wait-tag.late { color: #c53030; background: #fed7d7; }
+    .priority-badge { display: inline-block; font-size: 11px; font-weight: bold; padding: 3px 8px; border-radius: 4px; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -79,7 +88,7 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
       <div class="label">New</div>
     </div>
     <div class="stat-card red">
-      <div class="num"><?php echo total($conn, "(is_emergency = 1 OR priority IN ('Critical','Urgent')) AND status IN ('pending','in_progress')"); ?></div>
+      <div class="num"><?php echo total($conn, "(is_emergency = 1 OR description LIKE '%EMERGENCY%') AND status IN ('pending','in_progress')"); ?></div>
       <div class="label">Emergency</div>
     </div>
     <div class="stat-card">
@@ -96,7 +105,6 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
     </div>
   </div>
 
-  <!-- today / this week -->
   <div class="mini-grid">
     <div class="stat-card">
       <div class="num"><?php echo total($conn, "DATE(created_at) = CURDATE()"); ?></div>
@@ -149,7 +157,11 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
         <?php endif; ?>
 
         <?php while ($row = $result->fetch_assoc()): ?>
-          <?php $emergency_row = ($row['is_emergency'] == 1 || in_array($row['priority'], ['Critical', 'Urgent'])); ?>
+          <?php
+            $row_priority = trim((string)($row['priority'] ?? ''));
+            if ($row_priority === '') $row_priority = 'Minor';
+            $emergency_row = ((int)($row['is_emergency'] ?? 0) === 1 || strpos((string)($row['description'] ?? ''), 'EMERGENCY') !== false);
+          ?>
           <tr>
             <td>REF-<?php echo str_pad($row['incident_id'], 4, "0", STR_PAD_LEFT); ?></td>
             <td>
@@ -158,7 +170,7 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
             </td>
             <td><?php echo htmlspecialchars($row['location']); ?></td>
             <td><?php echo htmlspecialchars($row['full_name'] ?? 'Guest (no account)'); ?></td>
-            <td><?php echo htmlspecialchars($row['priority'] ?? ''); ?></td>
+            <td><span class="priority-badge" style="<?php echo priority_badge_style($row_priority); ?>"><?php echo htmlspecialchars($row_priority); ?></span></td>
             <td><span class="status-badge <?php echo badge($row['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $row['status'])); ?></span></td>
             <td><?php echo date('m/d/Y', strtotime($row['created_at'])); ?></td>
             <td><span class="wait-tag <?php if ($row['mins'] >= 1440) echo 'late'; ?>"><?php echo waiting_text($row['mins']); ?></span></td>

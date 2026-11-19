@@ -5,12 +5,13 @@ require_role("staff");
 
 $id = intval($_GET['id'] ?? 0);
 
-// LEFT JOIN so reports from guests (user_id = NULL) can still be opened
 $stmt = $conn->prepare("SELECT incidents.*, users.full_name, users.email FROM incidents LEFT JOIN users ON incidents.user_id = users.user_id WHERE incident_id = ?");
 $stmt->bind_param("i", $id);
 $stmt->execute();
 $incident = $stmt->get_result()->fetch_assoc();
 if (!$incident) die("Incident not found.");
+
+$allowed_priorities = ["Minor", "Urgent", "Critical"];
 
 if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     $action  = $_POST['action'];
@@ -23,8 +24,13 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
     update_status($conn, $id, $status, $_SESSION['user_id'], $remarks);
     update_ambulance($conn, $id, $_POST['ambulance']);
 
+    $new_priority = trim($_POST['priority'] ?? 'Minor');
+    if (!in_array($new_priority, $allowed_priorities, true)) {
+        $new_priority = 'Minor';
+    }
+
     $stmt = $conn->prepare("UPDATE incidents SET priority = ? WHERE incident_id = ?");
-    $stmt->bind_param("si", $_POST['priority'], $id);
+    $stmt->bind_param("si", $new_priority, $id);
     $stmt->execute();
 
     header("Location: incident_details.php?id=$id");
@@ -38,11 +44,16 @@ $stmt->bind_param("i", $id);
 $stmt->execute();
 $logs = $stmt->get_result()->fetch_all(MYSQLI_ASSOC);
 
-$priorities = ["Minor", "Moderate", "Urgent", "Critical"];
+$current_priority = trim((string)($incident['priority'] ?? ''));
+if ($current_priority === '') {
+    $current_priority = 'Minor';
+}
+
+$priorities = $allowed_priorities;
 $statuses   = ["pending" => "Pending", "in_progress" => "In Progress", "resolved" => "Resolved"];
 $ambulance  = ["none" => "None", "requested" => "Requested", "dispatched" => "Dispatched", "en_route" => "En route", "on_scene" => "On scene", "returning" => "Returning"];
 
-$is_emergency = ($incident['is_emergency'] == 1 || in_array($incident['priority'], ['Critical', 'Urgent']));
+$is_emergency = ((int)($incident['is_emergency'] ?? 0) === 1 || strpos((string)($incident['description'] ?? ''), 'EMERGENCY') !== false);
 
 $photo = $incident['photo'] ?? '';
 $photo_path = "uploads/" . $photo;
@@ -57,7 +68,7 @@ $active = "dashboard";
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Incident Details - Barangay Staff</title>
-  <link rel="stylesheet" href="resident_dashboard_style.css">
+  <link rel="stylesheet" href="resident_style.css">
   <link rel="stylesheet" href="staff_style.css">
 </head>
 <body>
@@ -86,7 +97,7 @@ $active = "dashboard";
         <div class="detail-group"><div class="detail-label">Happened on</div><div class="detail-value"><?php echo $incident['date_time']; ?></div></div>
         <?php endif; ?>
         <div class="detail-group"><div class="detail-label">Reported</div><div class="detail-value"><?php echo $incident['created_at']; ?></div></div>
-        <div class="detail-group"><div class="detail-label">Priority</div><div class="detail-value"><?php echo htmlspecialchars($incident['priority'] ?? ''); ?></div></div>
+        <div class="detail-group"><div class="detail-label">Priority</div><div class="detail-value"><?php echo htmlspecialchars($current_priority); ?></div></div>
         <div class="detail-group"><div class="detail-label">Ambulance</div><div class="detail-value"><?php echo htmlspecialchars(str_replace('_', ' ', $incident['ambulance_status'] ?? '')); ?></div></div>
       </div>
 
@@ -129,7 +140,7 @@ $active = "dashboard";
           <label class="field-label">Priority</label>
           <select name="priority">
             <?php foreach ($priorities as $p): ?>
-              <option value="<?php echo $p; ?>" <?php if (($incident['priority'] ?? '') == $p) echo "selected"; ?>><?php echo $p; ?></option>
+              <option value="<?php echo $p; ?>" <?php if ($current_priority == $p) echo "selected"; ?>><?php echo $p; ?></option>
             <?php endforeach; ?>
           </select>
           <label class="field-label">Status</label>

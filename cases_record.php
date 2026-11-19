@@ -3,7 +3,6 @@ require_once "db.php";
 require_once "functions.php";
 require_role("staff");
 
-// ---------- filters from the URL ----------
 $cat      = $_GET['cat'] ?? '';
 $status   = $_GET['status'] ?? '';
 $from     = $_GET['from'] ?? '';
@@ -12,7 +11,6 @@ $q        = trim($_GET['q'] ?? '');
 $page     = max(1, intval($_GET['page'] ?? 1));
 $per_page = 15;
 
-// runs a prepared query with a dynamic list of parameters
 function records_query($conn, $sql, $types, $params) {
     $stmt = $conn->prepare($sql);
     if ($types !== "") $stmt->bind_param($types, ...$params);
@@ -20,7 +18,17 @@ function records_query($conn, $sql, $types, $params) {
     return $stmt->get_result();
 }
 
-// ---------- build the WHERE part (everything except category) ----------
+function priority_badge_style($priority) {
+    $p = strtolower(trim((string)$priority));
+    if ($p === 'critical') {
+        return "background:#fed7d7; color:#9b2c2c;";
+    }
+    if ($p === 'urgent') {
+        return "background:#feebc8; color:#9c4221;";
+    }
+    return "background:#edf2f7; color:#2d3748;";
+}
+
 $base  = "1=1";
 $types = "";
 $params = [];
@@ -39,7 +47,6 @@ if ($to !== '') {
 }
 if ($q !== '') {
     $like = "%" . $q . "%";
-    // "REF-0012" or "12" searches by reference number too
     if (preg_match('/^(ref-?)?\d+$/i', $q)) {
         $ref = intval(preg_replace('/\D/', '', $q));
         $base .= " AND (incidents.incident_id = ? OR incidents.location LIKE ? OR incidents.description LIKE ? OR users.full_name LIKE ?)";
@@ -52,8 +59,6 @@ if ($q !== '') {
 
 $from_sql = "FROM incidents LEFT JOIN users ON incidents.user_id = users.user_id";
 
-// ---------- category counts (for the tabs) ----------
-// "Other: something" from the emergency form is grouped under "Other"
 $cat_sql = "SELECT CASE WHEN incidents.category LIKE 'Other%' THEN 'Other' ELSE incidents.category END AS cat,
                    COUNT(*) AS total
             $from_sql WHERE $base GROUP BY cat ORDER BY total DESC";
@@ -61,7 +66,6 @@ $cat_rows = records_query($conn, $cat_sql, $types, $params)->fetch_all(MYSQLI_AS
 $all_total = 0;
 foreach ($cat_rows as $c) $all_total += $c['total'];
 
-// ---------- add the category filter for the list ----------
 $where = $base;
 $list_types = $types;
 $list_params = $params;
@@ -74,18 +78,15 @@ if ($cat !== '') {
     }
 }
 
-// total rows for pagination
 $count_row = records_query($conn, "SELECT COUNT(*) AS t $from_sql WHERE $where", $list_types, $list_params)->fetch_assoc();
 $total_rows  = $count_row['t'];
 $total_pages = max(1, ceil($total_rows / $per_page));
 if ($page > $total_pages) $page = $total_pages;
 $offset = ($page - 1) * $per_page;
 
-// the actual list
 $list_sql = "SELECT incidents.*, users.full_name $from_sql WHERE $where ORDER BY incidents.created_at DESC LIMIT ? OFFSET ?";
 $rows = records_query($conn, $list_sql, $list_types . "ii", array_merge($list_params, [$per_page, $offset]))->fetch_all(MYSQLI_ASSOC);
 
-// builds a link that keeps the current filters but changes some of them
 function link_with($changes) {
     return "cases_record.php?" . http_build_query(array_merge($_GET, $changes));
 }
@@ -102,7 +103,7 @@ $active = "records";
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>All Cases Record - Barangay Staff</title>
-  <link rel="stylesheet" href="resident_dashboard_style.css">
+  <link rel="stylesheet" href="resident_style.css">
   <link rel="stylesheet" href="staff_style.css">
   <style>
     .cat-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
@@ -126,6 +127,7 @@ $active = "records";
     }
     .pagination span.current { background: #16325c; color: white; border-color: #16325c; }
     .result-info { font-size: 13px; color: #718096; margin-bottom: 10px; }
+    .priority-badge { display: inline-block; font-size: 11px; font-weight: bold; padding: 3px 8px; border-radius: 4px; white-space: nowrap; }
   </style>
 </head>
 <body>
@@ -140,7 +142,6 @@ $active = "records";
 
   <div class="card">
 
-    <!-- category tabs -->
     <div class="cat-tabs">
       <a href="<?php echo link_with(['cat' => '', 'page' => 1]); ?>" class="cat-tab <?php if ($cat === '') echo 'active'; ?>">
         All <span class="count"><?php echo $all_total; ?></span>
@@ -152,7 +153,6 @@ $active = "records";
       <?php endforeach; ?>
     </div>
 
-    <!-- filters -->
     <form method="GET" class="filter-row">
       <input type="hidden" name="cat" value="<?php echo htmlspecialchars($cat); ?>">
 
@@ -193,7 +193,11 @@ $active = "records";
         <?php endif; ?>
 
         <?php foreach ($rows as $row): ?>
-          <?php $emergency_row = ($row['is_emergency'] == 1 || in_array($row['priority'] ?? '', ['Critical', 'Urgent'])); ?>
+          <?php
+            $row_priority = trim((string)($row['priority'] ?? ''));
+            if ($row_priority === '') $row_priority = 'Minor';
+            $emergency_row = ((int)($row['is_emergency'] ?? 0) === 1 || strpos((string)($row['description'] ?? ''), 'EMERGENCY') !== false);
+          ?>
           <tr>
             <td>REF-<?php echo str_pad($row['incident_id'], 4, "0", STR_PAD_LEFT); ?></td>
             <td>
@@ -202,7 +206,7 @@ $active = "records";
             </td>
             <td><?php echo htmlspecialchars($row['location']); ?></td>
             <td><?php echo htmlspecialchars($row['full_name'] ?? 'Guest (no account)'); ?></td>
-            <td><?php echo htmlspecialchars($row['priority'] ?? ''); ?></td>
+            <td><span class="priority-badge" style="<?php echo priority_badge_style($row_priority); ?>"><?php echo htmlspecialchars($row_priority); ?></span></td>
             <td><span class="status-badge <?php echo badge($row['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $row['status'])); ?></span></td>
             <td><?php echo date('m/d/Y', strtotime($row['created_at'])); ?></td>
             <td><a href="incident_details.php?id=<?php echo $row['incident_id']; ?>" class="btn" style="padding:5px 12px; font-size:12px;">View</a></td>
@@ -212,7 +216,6 @@ $active = "records";
       </table>
     </div>
 
-    <!-- pagination -->
     <?php if ($total_pages > 1): ?>
     <div class="pagination">
       <?php if ($page > 1): ?>

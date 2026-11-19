@@ -6,8 +6,25 @@ require_role("resident");
 
 $user_id = $_SESSION['user_id'];
 
+$resolved_login_toasts = [];
+if (!empty($_SESSION['resolved_login_toasts']) && is_array($_SESSION['resolved_login_toasts'])) {
+    $resolved_login_toasts = $_SESSION['resolved_login_toasts'];
+}
+unset($_SESSION['resolved_login_toasts']);
+
+function resident_priority_badge_style($priority) {
+    $p = strtolower(trim((string)$priority));
+    if ($p === 'critical') {
+        return "background:#fed7d7; color:#9b2c2c;";
+    }
+    if ($p === 'urgent') {
+        return "background:#feebc8; color:#9c4221;";
+    }
+    return "background:#edf2f7; color:#2d3748;";
+}
+
 $reports = [];
-$stmt = $conn->prepare("SELECT incident_id, category, description, location, status, created_at, is_emergency FROM incidents WHERE user_id = ? ORDER BY incident_id DESC LIMIT 5");
+$stmt = $conn->prepare("SELECT incident_id, category, description, priority, location, status, created_at, is_emergency FROM incidents WHERE user_id = ? AND LOWER(TRIM(status)) != 'resolved' ORDER BY incident_id DESC LIMIT 5");
 if ($stmt) {
     $stmt->bind_param("i", $user_id);
     $stmt->execute();
@@ -24,7 +41,7 @@ if ($stmt) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - Barangay Malagasang 1-D</title>
-  <link rel="stylesheet" href="resident_dashboard_style.css">
+  <link rel="stylesheet" href="resident_style.css">
   <style>
     .emergency-badge {
       background-color: #c53030;
@@ -36,6 +53,14 @@ if ($stmt) {
       margin-left: 6px;
       display: inline-block;
       vertical-align: middle;
+    }
+    .priority-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: bold;
+      padding: 3px 8px;
+      border-radius: 4px;
+      white-space: nowrap;
     }
     .dashboard-custom-wrapper {
       max-width: 1240px;
@@ -62,6 +87,43 @@ if ($stmt) {
       .dashboard-main-grid {
         grid-template-columns: 1fr;
       }
+    }
+    .resolved-toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      max-width: 360px;
+      width: calc(100% - 32px);
+    }
+    .resolved-toast-card {
+      background-color: #198754;
+      color: #ffffff;
+      border-radius: 8px;
+      padding: 14px 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .resolved-toast-close {
+      background: transparent;
+      border: none;
+      color: #ffffff;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 2px;
+      opacity: 0.9;
+    }
+    .resolved-toast-close:hover {
+      opacity: 1;
     }
   </style>
 </head>
@@ -118,6 +180,7 @@ if ($stmt) {
                     <th style="padding: 10px;">Ref no.</th>
                     <th style="padding: 10px;">Type</th>
                     <th style="padding: 10px;">Date</th>
+                    <th style="padding: 10px;">Priority</th>
                     <th style="padding: 10px;">Status</th>
                     <th style="padding: 10px; text-align: center;">Action</th>
                   </tr>
@@ -133,15 +196,17 @@ if ($stmt) {
                         if ($status == 'in_progress' || $status == 'in progress') {
                             $badge_class = 'status-responding';
                             $display_status = 'In Progress';
-                        } elseif ($status == 'resolved') {
-                            $badge_class = 'status-resolved';
-                            $display_status = 'Resolved';
                         } elseif ($status == 'cancelled' || $status == 'canceled') {
                             $badge_class = 'status-cancelled';
                             $display_status = 'Cancelled';
                         }
 
-                        $is_emerg = (isset($row['is_emergency']) && $row['is_emergency'] == 1) || (strpos($row['description'], 'EMERGENCY') !== false);
+                        $row_priority = trim((string)($row['priority'] ?? ''));
+                        if ($row_priority === '') {
+                            $row_priority = 'Minor';
+                        }
+
+                        $is_emerg = (isset($row['is_emergency']) && (int)$row['is_emergency'] === 1) || (strpos((string)($row['description'] ?? ''), 'EMERGENCY') !== false);
                       ?>
                       <tr style="border-bottom: 1px solid #e2e8f0;">
                         <td style="padding: 10px; font-weight: bold;">REF-<?php echo str_pad($row['incident_id'], 4, '0', STR_PAD_LEFT); ?></td>
@@ -153,6 +218,9 @@ if ($stmt) {
                         </td>
                         <td style="padding: 10px;"><?php echo date('m/d/Y', strtotime($row['created_at'])); ?></td>
                         <td style="padding: 10px;">
+                          <span class="priority-badge" style="<?php echo resident_priority_badge_style($row_priority); ?>"><?php echo htmlspecialchars($row_priority); ?></span>
+                        </td>
+                        <td style="padding: 10px;">
                           <span class="status-badge <?php echo $badge_class; ?>" style="font-size: 11px; padding: 3px 6px;"><?php echo $display_status; ?></span>
                         </td>
                         <td style="padding: 10px; text-align: center;">
@@ -162,7 +230,7 @@ if ($stmt) {
                     <?php endforeach; ?>
                   <?php else: ?>
                     <tr>
-                      <td colspan="5" style="text-align: center; color: #718096; padding: 20px;">
+                      <td colspan="6" style="text-align: center; color: #718096; padding: 20px;">
                         No recent reports found.
                       </td>
                     </tr>
@@ -172,7 +240,6 @@ if ($stmt) {
             </div>
           </div>
 
-          <!-- Kanang Kolum: Announcements Box Layout -->
           <div class="card" style="margin-bottom: 0;">
             <h3 style="margin-bottom: 15px; color: #16325c; font-size: 18px;">Announcements</h3>
             <div style="display: flex; flex-direction: column; gap: 12px;">
@@ -189,7 +256,11 @@ if ($stmt) {
     </main>
   </div>
 
+  <div id="resolvedToastContainer" class="resolved-toast-container" aria-live="polite"></div>
+
   <script>
+    const resolvedLoginToasts = <?php echo json_encode($resolved_login_toasts, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
+
     function toggleSidebar() {
       const sidebar = document.getElementById('sidebar');
       sidebar.classList.toggle('open');
@@ -200,6 +271,41 @@ if ($stmt) {
         sidebar.classList.remove('open');
       }
     }
+
+    function escapeHtml(text) {
+      const div = document.createElement('div');
+      div.textContent = text == null ? '' : String(text);
+      return div.innerHTML;
+    }
+
+    function renderLoginResolvedToasts() {
+      const container = document.getElementById('resolvedToastContainer');
+      if (!container || !Array.isArray(resolvedLoginToasts) || resolvedLoginToasts.length === 0) {
+        return;
+      }
+
+      resolvedLoginToasts.forEach(item => {
+        const toast = document.createElement('div');
+        toast.className = 'resolved-toast-card';
+        toast.setAttribute('role', 'status');
+
+        const msg = document.createElement('span');
+        msg.innerHTML = 'Your case for case number <strong>' + escapeHtml(item.ref_code) + '</strong> has been resolved.';
+
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'resolved-toast-close';
+        closeBtn.setAttribute('aria-label', 'Close notification');
+        closeBtn.innerHTML = '&times;';
+        closeBtn.onclick = () => toast.remove();
+
+        toast.appendChild(msg);
+        toast.appendChild(closeBtn);
+        container.appendChild(toast);
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', renderLoginResolvedToasts);
   </script>
 
 </body>
