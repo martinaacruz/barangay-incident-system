@@ -8,20 +8,111 @@ $user_id = $_SESSION['user_id'];
 $success_msg = "";
 $error_msg = "";
 
+$complainant_default_name = "";
+$complainant_default_email = "";
+$user_stmt = $conn->prepare("SELECT full_name, email FROM users WHERE user_id = ? LIMIT 1");
+if ($user_stmt) {
+    $user_stmt->bind_param("i", $user_id);
+    $user_stmt->execute();
+    $user_row = $user_stmt->get_result()->fetch_assoc();
+    if ($user_row) {
+        $complainant_default_name = trim((string)($user_row['full_name'] ?? ''));
+        $complainant_default_email = trim((string)($user_row['email'] ?? ''));
+    }
+    $user_stmt->close();
+}
+
+function is_valid_person_name_input(string $val, bool $allow_slash_or_comma = true): bool {
+    $trimmed = trim($val);
+    if ($trimmed === '') {
+        return true;
+    }
+    if (preg_match('/[0-9]/', $trimmed)) {
+        return false;
+    }
+    $pattern = $allow_slash_or_comma
+        ? '/^[\p{L}\s.\'\-\/,]+$/u'
+        : '/^[\p{L}\s.\'\-]+$/u';
+    return (bool)preg_match($pattern, $trimmed);
+}
+
+function is_valid_contact_number_input(string $val): bool {
+    $trimmed = trim($val);
+    if ($trimmed === '') {
+        return false;
+    }
+    if (!preg_match('/^[0-9+\-\s()]+$/', $trimmed)) {
+        return false;
+    }
+    $digits_only = preg_replace('/\D+/', '', $trimmed);
+    $len = strlen($digits_only);
+    if ($len === 11 && strpos($digits_only, '09') === 0) {
+        return true;
+    }
+    if ($len === 12 && strpos($digits_only, '639') === 0) {
+        return true;
+    }
+    if ($len === 10 && strpos($digits_only, '9') === 0) {
+        return true;
+    }
+    return false;
+}
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $category = trim($_POST['category'] ?? '');
     $specific_option = trim($_POST['specific_option'] ?? '');
     $specific_other = trim($_POST['specific_other'] ?? '');
     $description = trim($_POST['description'] ?? '');
-    $date_time = $_POST['date_time'] ?? date('Y-m-d H:i:s');
-    $priority = trim($_POST['priority'] ?? 'Minor');
-    $allowed_priorities = ['Minor', 'Urgent', 'Critical'];
-    if (!in_array($priority, $allowed_priorities, true)) {
-        $priority = 'Minor';
+    $raw_date_time = trim($_POST['date_time'] ?? '');
+    if ($raw_date_time !== '') {
+        $normalized_dt = str_replace('T', ' ', $raw_date_time);
+        if (strlen($normalized_dt) === 16) {
+            $normalized_dt .= ':00';
+        }
+        $parsed_ts = strtotime($normalized_dt);
+        $date_time = ($parsed_ts !== false) ? date('Y-m-d H:i:s', $parsed_ts) : date('Y-m-d H:i:s');
+    } else {
+        $date_time = date('Y-m-d H:i:s');
     }
+
+    $priority = trim($_POST['priority'] ?? 'Low');
+    $allowed_priorities = ['Low', 'Moderate', 'High'];
+    if (!in_array($priority, $allowed_priorities, true)) {
+        $priority = 'Low';
+    }
+
     $location = trim($_POST['location'] ?? '');
+    $latitude = trim($_POST['latitude'] ?? '');
+    $longitude = trim($_POST['longitude'] ?? '');
+    if ($latitude !== '' && $longitude !== '' && strpos($location, 'Pin:') === false) {
+        $location .= " (Pin: " . $latitude . ", " . $longitude . ")";
+    }
+
     $inside_malagasang = $_POST['inside_malagasang'] ?? 'Yes';
     $is_emergency = 0;
+
+    $blotter_complainant_name = trim($_POST['blotter_complainant_name'] ?? '');
+    $blotter_email = trim($_POST['blotter_email'] ?? '');
+    $blotter_contact_number = trim($_POST['blotter_contact_number'] ?? '');
+    $blotter_message_method = trim($_POST['blotter_message_method'] ?? '');
+    $allowed_contact_methods = ['Text / SMS', 'Phone call', 'Email'];
+    $blotter_respondent = trim($_POST['blotter_respondent'] ?? '');
+    $blotter_witnesses = trim($_POST['blotter_witnesses'] ?? '');
+    $blotter_visit_plan = trim($_POST['blotter_visit_plan'] ?? '');
+
+    if ($category === 'Blotter') {
+        if ($blotter_complainant_name === '' || !is_valid_person_name_input($blotter_complainant_name, false)) {
+            $error_msg = "Please enter a valid complainant name (letters only, no numbers).";
+        } elseif (!is_valid_contact_number_input($blotter_contact_number)) {
+            $error_msg = "Please enter a valid 11-digit contact number (e.g. 09289687169).";
+        } elseif (!in_array($blotter_message_method, $allowed_contact_methods, true)) {
+            $error_msg = "Please select how barangay staff should contact you.";
+        } elseif ($blotter_respondent === '' || !is_valid_person_name_input($blotter_respondent, true)) {
+            $error_msg = "Please enter a valid name or description for the person to blotter (no numbers).";
+        } elseif (!is_valid_person_name_input($blotter_witnesses, true)) {
+            $error_msg = "Please enter a valid witness name (letters only, no numbers).";
+        }
+    }
 
     $specified_detail = '';
     if ($category === 'Other') {
@@ -39,8 +130,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $final_description = "Specific Type: " . $specified_detail . " | " . $description;
     }
 
+    if ($category === 'Blotter') {
+        $blotter_parts = [];
+        $blotter_parts[] = "Complainant: " . ($blotter_complainant_name !== '' ? $blotter_complainant_name : 'Not provided');
+        $blotter_parts[] = "Email Address: " . ($blotter_email !== '' ? $blotter_email : 'Not provided');
+        $blotter_parts[] = "Contact Number: " . ($blotter_contact_number !== '' ? $blotter_contact_number : 'Not provided');
+        if ($blotter_message_method !== '') {
+            $blotter_parts[] = "How to Contact: " . $blotter_message_method;
+        }
+        $blotter_parts[] = "Person to Blotter: " . ($blotter_respondent !== '' ? $blotter_respondent : 'Not specified');
+        $blotter_parts[] = "Witnesses: " . ($blotter_witnesses !== '' ? $blotter_witnesses : 'None listed');
+        if ($blotter_visit_plan !== '') {
+            $blotter_parts[] = "Barangay Visit Plan: " . $blotter_visit_plan;
+        }
+        $final_description .= " | " . implode(" | ", $blotter_parts);
+    }
+
     $photo = '';
-    if (isset($_FILES['photo']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
+    if ($error_msg === '' && isset($_FILES['photo']) && $_FILES['photo']['error'] === UPLOAD_ERR_OK) {
         $file_tmp = $_FILES['photo']['tmp_name'];
         $file_name = time() . '_' . basename($_FILES['photo']['name']);
         $upload_dir = 'uploads/';
@@ -52,19 +159,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         }
     }
 
-    if (!empty($category) && !empty($final_description) && !empty($location)) {
-        $stmt = $conn->prepare("INSERT INTO incidents (user_id, category, description, priority, date_time, location, inside_malagasang, is_emergency, photo, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
-        if ($stmt) {
-            $stmt->bind_param("issssssis", $user_id, $category, $final_description, $priority, $date_time, $location, $inside_malagasang, $is_emergency, $photo);
-            if ($stmt->execute()) {
-                $success_msg = "Incident report submitted successfully!";
-            } else {
-                $error_msg = "Database error: " . $conn->error;
+    if ($error_msg === '') {
+        if (!empty($category) && !empty($final_description) && !empty($location)) {
+            $stmt = $conn->prepare("INSERT INTO incidents (user_id, category, description, priority, date_time, location, inside_malagasang, is_emergency, photo, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')");
+            if ($stmt) {
+                $stmt->bind_param("issssssis", $user_id, $category, $final_description, $priority, $date_time, $location, $inside_malagasang, $is_emergency, $photo);
+                if ($stmt->execute()) {
+                    $success_msg = "Incident report submitted successfully!";
+                } else {
+                    $error_msg = "Database error: " . $conn->error;
+                }
+                $stmt->close();
             }
-            $stmt->close();
+        } else {
+            $error_msg = "Please fill in all required fields.";
         }
-    } else {
-        $error_msg = "Please fill in all required fields.";
     }
 }
 ?>
@@ -75,6 +184,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Report Incident - Barangay Malagasang 1-D</title>
   <link rel="stylesheet" href="resident_style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
   <style>
     .report-main-container {
       background-color: #fcfbf7;
@@ -104,11 +214,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
       gap: 10px;
     }
+    .category-option-item {
+      position: relative;
+    }
+    .category-radio {
+      position: absolute;
+      opacity: 0;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+    }
     .category-btn-label {
       display: block;
       border: 1px solid #cbd5e0;
       border-radius: 6px;
-      padding: 10px;
+      padding: 11px 10px;
       text-align: center;
       font-size: 13px;
       font-weight: bold;
@@ -117,13 +237,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       background: #f7fafc;
       transition: all 0.2s;
     }
-    .category-radio {
-      display: none;
+    .category-btn-label:hover {
+      border-color: #94a3b8;
     }
     .category-radio:checked + .category-btn-label {
       background: #16325c;
-      color: white;
+      color: #ffffff;
       border-color: #16325c;
+    }
+    .blotter-btn-label {
+      background: #fff5f5;
+      border-color: #e53e3e;
+      color: #9b2c2c;
+    }
+    .blotter-btn-label:hover {
+      background: #fed7d7;
+      border-color: #c53030;
+    }
+    .category-radio:checked + .blotter-btn-label {
+      background: #c53030;
+      color: #ffffff;
+      border-color: #9b2c2c;
     }
     .specify-popup-box {
       display: none;
@@ -137,7 +271,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       font-size: 13px;
       font-weight: bold;
       color: #16325c;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
     }
     .sub-options-grid {
       display: flex;
@@ -148,18 +282,77 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     .sub-option-chip {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
       background: #ffffff;
       border: 1px solid #cbd5e0;
       border-radius: 999px;
-      padding: 6px 12px;
+      padding: 6px 14px;
       font-size: 12px;
       font-weight: 600;
       color: #2d3748;
       cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .sub-option-chip:hover {
+      border-color: #16325c;
     }
     .sub-option-chip input[type="radio"] {
-      margin: 0;
+      display: none;
+    }
+    .sub-option-chip.is-selected {
+      background: #16325c;
+      border-color: #16325c;
+      color: #ffffff;
+    }
+    .blotter-extra-box {
+      display: none;
+      margin-top: 14px;
+      padding: 16px;
+      background: #fff5f5;
+      border: 1px solid #feb2b2;
+      border-radius: 8px;
+    }
+    .blotter-extra-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: #9b2c2c;
+      margin-bottom: 12px;
+    }
+    .blotter-sub-heading {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      color: #742a2a;
+      margin: 4px 0 8px 0;
+      grid-column: 1 / -1;
+    }
+    .blotter-divider {
+      grid-column: 1 / -1;
+      border: none;
+      border-top: 1px solid #fed7d7;
+      margin: 6px 0;
+    }
+    .blotter-fields-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px 18px;
+      align-items: start;
+    }
+    @media (max-width: 768px) {
+      .blotter-fields-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .field-error-msg {
+      display: none;
+      font-size: 12px;
+      font-weight: 600;
+      color: #c53030;
+      margin-top: 5px;
+    }
+    .form-control.input-invalid {
+      border-color: #c53030;
+      background-color: #fff5f5;
     }
     .form-row {
       display: grid;
@@ -201,6 +394,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       font-size: 13px;
       background: #fff;
     }
+    .field-subnote {
+      font-size: 11px;
+      color: #718096;
+      margin-top: 4px;
+    }
     .priority-options-group {
       display: flex;
       gap: 8px;
@@ -222,6 +420,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     .priority-pill input[type="radio"] {
       margin: 0;
+    }
+    .geo-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .btn-geo-locate {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #16325c;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-geo-locate:hover {
+      background: #1f447a;
+    }
+    .geo-coords-text {
+      font-size: 12px;
+      color: #4a5568;
+      font-weight: 600;
+    }
+    .geo-map-box {
+      width: 100%;
+      height: 250px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e0;
+      margin-bottom: 8px;
+      z-index: 1;
+    }
+    .geo-hint {
+      font-size: 12px;
+      color: #718096;
+      margin-bottom: 14px;
     }
     .emergency-redirect-banner {
       margin-top: 14px;
@@ -275,7 +515,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           
           <div class="content-header" style="margin-bottom: 20px;">
             <h1 style="font-size: 24px; color: #16325c; margin-bottom: 4px;">Report an Incident</h1>
-            <p style="font-size: 13px; color: #718096; margin: 0;">Minor emergency / barangay incidents only. Step 1-Type • Step 2-Details • Step 3-Location • Step 4-Review.</p>
+            <p style="font-size: 13px; color: #718096; margin: 0;">Barangay incidents and blotter entries. Step 1-Type • Step 2-Details • Step 3-Location • Step 4-Review.</p>
           </div>
 
           <?php if (!empty($success_msg)): ?>
@@ -290,36 +530,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
           <?php endif; ?>
 
-          <form method="POST" enctype="multipart/form-data">
+          <form method="POST" enctype="multipart/form-data" id="incidentReportForm">
             
             <div class="form-section-card">
               <div class="form-section-title">1. What happened?</div>
               <div class="category-grid">
-                <div>
+                <div class="category-option-item">
                   <input type="radio" id="cat_injury" name="category" value="Injury" class="category-radio" required>
                   <label for="cat_injury" class="category-btn-label">Injury</label>
                 </div>
-                <div>
+                <div class="category-option-item">
                   <input type="radio" id="cat_stray_animal" name="category" value="Stray Animal" class="category-radio">
                   <label for="cat_stray_animal" class="category-btn-label">Stray Animal</label>
                 </div>
-                <div>
+                <div class="category-option-item">
                   <input type="radio" id="cat_obstruction" name="category" value="Obstruction" class="category-radio">
                   <label for="cat_obstruction" class="category-btn-label">Obstruction</label>
                 </div>
-                <div>
+                <div class="category-option-item">
                   <input type="radio" id="cat_flooding" name="category" value="Flooding" class="category-radio">
                   <label for="cat_flooding" class="category-btn-label">Flooding</label>
                 </div>
-                <div>
+                <div class="category-option-item">
                   <input type="radio" id="cat_noise" name="category" value="Noise" class="category-radio">
                   <label for="cat_noise" class="category-btn-label">Noise</label>
                 </div>
-                <div>
+                <div class="category-option-item">
                   <input type="radio" id="cat_theft" name="category" value="Theft" class="category-radio">
                   <label for="cat_theft" class="category-btn-label">Theft</label>
                 </div>
-                <div>
+                <div class="category-option-item">
+                  <input type="radio" id="cat_blotter" name="category" value="Blotter" class="category-radio">
+                  <label for="cat_blotter" class="category-btn-label blotter-btn-label">Blotter</label>
+                </div>
+                <div class="category-option-item">
                   <input type="radio" id="cat_other" name="category" value="Other" class="category-radio">
                   <label for="cat_other" class="category-btn-label">Other</label>
                 </div>
@@ -330,6 +574,65 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div id="subOptionsContainer" class="sub-options-grid"></div>
                 <div id="customSpecifyWrapper" style="display: none;">
                   <input type="text" id="specificOtherInput" name="specific_other" class="form-control" placeholder="Please specify what happened...">
+                </div>
+              </div>
+
+              <div id="blotterExtraBox" class="blotter-extra-box">
+                <div class="blotter-extra-title">Blotter Details</div>
+                <div class="blotter-fields-grid">
+                  <div class="blotter-sub-heading">Complainant Information (You)</div>
+
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label>Complainant full name</label>
+                    <input type="text" id="blotterComplainantNameInput" name="blotter_complainant_name" class="form-control" value="<?php echo htmlspecialchars($complainant_default_name); ?>" placeholder="Your full name">
+                    <div id="errComplainantName" class="field-error-msg">You should input a valid name (letters only, no numbers).</div>
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label>Email address</label>
+                    <input type="email" id="blotterEmailInput" name="blotter_email" class="form-control" value="<?php echo htmlspecialchars($complainant_default_email); ?>" placeholder="name@example.com">
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label>Contact number</label>
+                    <input type="text" id="blotterContactNumberInput" name="blotter_contact_number" class="form-control" placeholder="e.g. 09289687169">
+                    <div id="errContactNumber" class="field-error-msg">You should input a valid 11-digit contact number (numbers only, no letters).</div>
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label>How should barangay staff contact you?</label>
+                    <select id="blotterMessageMethodSelect" name="blotter_message_method" class="form-control">
+                      <option value="">Select preferred way to contact</option>
+                      <option value="Text / SMS">Text / SMS</option>
+                      <option value="Phone call">Phone call</option>
+                      <option value="Email">Email</option>
+                    </select>
+                    <div id="errContactMethod" class="field-error-msg">Please select how barangay staff should contact you.</div>
+                  </div>
+
+                  <hr class="blotter-divider">
+                  <div class="blotter-sub-heading">Person to Blotter &amp; Witnesses</div>
+
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label>Person to blotter (name, alias, or description)</label>
+                    <input type="text" id="blotterRespondentInput" name="blotter_respondent" class="form-control" placeholder="e.g. Juan Dela Cruz / male in blue shirt">
+                    <div id="errRespondentName" class="field-error-msg">You should input a valid name (letters only, no numbers).</div>
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 0;">
+                    <label>Witnesses (optional)</label>
+                    <input type="text" id="blotterWitnessesInput" name="blotter_witnesses" class="form-control" placeholder="Names if any">
+                    <div id="errWitnessesName" class="field-error-msg">You should input a valid name (letters only, no numbers).</div>
+                  </div>
+
+                  <div class="form-group" style="margin-bottom: 0; grid-column: 1 / -1;">
+                    <label>Do you plan to visit the barangay hall for mediation or follow-up?</label>
+                    <select id="blotterVisitPlanSelect" name="blotter_visit_plan" class="form-control">
+                      <option value="">Not sure yet</option>
+                      <option value="Yes, will schedule a barangay visit">Yes, I plan to visit the barangay hall</option>
+                      <option value="For record / logging first">For blotter logging / record first</option>
+                    </select>
+                  </div>
                 </div>
               </div>
             </div>
@@ -344,8 +647,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
               <div class="details-aligned-row">
                 <div class="form-group" style="margin-bottom: 0;">
-                  <label>Date and time</label>
+                  <label>Date and time the incident happened</label>
                   <input type="datetime-local" name="date_time" class="form-control" value="<?php echo date('Y-m-d\TH:i'); ?>" required>
+                  <div class="field-subnote">Change if it happened days, weeks, or months ago.</div>
                 </div>
                 <div class="form-group" style="margin-bottom: 0;">
                   <label>Photo or video (optional)</label>
@@ -355,29 +659,41 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   <label>Severity level</label>
                   <div class="priority-options-group">
                     <label class="priority-pill">
-                      <input type="radio" name="priority" value="Minor" checked>
-                      <span>Minor</span>
+                      <input type="radio" name="priority" value="Low" checked>
+                      <span>Low</span>
                     </label>
                     <label class="priority-pill">
-                      <input type="radio" name="priority" value="Urgent">
-                      <span>Urgent</span>
+                      <input type="radio" name="priority" value="Moderate">
+                      <span>Moderate</span>
                     </label>
                     <label class="priority-pill">
-                      <input type="radio" name="priority" value="Critical">
-                      <span>Critical</span>
+                      <input type="radio" name="priority" value="High">
+                      <span>High</span>
                     </label>
                   </div>
+                  <div id="severityHintText" class="field-subnote">Adjusts based on the situation selected.</div>
                 </div>
               </div>
             </div>
 
             <div class="form-section-card">
               <div class="form-section-title">3. Location</div>
+
+              <div class="geo-toolbar">
+                <button type="button" id="useCurrentLocationBtn" class="btn-geo-locate" onclick="useCurrentLocation()">Use Current Location</button>
+                <span id="geoCoordsDisplay" class="geo-coords-text">Pin: 14.38350, 120.92780</span>
+              </div>
+
+              <div id="reportMap" class="geo-map-box"></div>
+              <div class="geo-hint">Click anywhere on the map or drag the pin to point to the exact incident location.</div>
+
+              <input type="hidden" name="latitude" id="reportLatitude" value="14.38350">
+              <input type="hidden" name="longitude" id="reportLongitude" value="120.92780">
               
               <div class="form-row">
                 <div class="form-group" style="margin-bottom: 0;">
                   <label>Purok / Street / Landmark</label>
-                  <input type="text" name="location" class="form-control" placeholder="e.g. near the chapel" required>
+                  <input type="text" name="location" id="reportLocationInput" class="form-control" placeholder="e.g. near the chapel" required>
                 </div>
                 <div class="form-group" style="margin-bottom: 0;">
                   <label>Did this happen inside Barangay 1-D?</label>
@@ -406,37 +722,85 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </main>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script>
     const categorySubOptions = {
       "Injury": {
         prompt: "Specify the injury:",
-        options: ["Small cut", "Scrape", "Sprain", "Minor bruise", "Other (Specify)"]
+        options: [
+          { label: "Small cut", severity: "Low" },
+          { label: "Scrape", severity: "Low" },
+          { label: "Sprain", severity: "Moderate" },
+          { label: "Minor bruise", severity: "Low" },
+          { label: "Other (Specify)", severity: "Moderate" }
+        ]
       },
       "Stray Animal": {
         prompt: "Specify the stray animal situation:",
-        options: ["Aggressive animal", "Minor bite", "Stray animal roaming", "Other (Specify)"]
+        options: [
+          { label: "Stray animal roaming", severity: "Low" },
+          { label: "Aggressive animal", severity: "High" },
+          { label: "Minor bite", severity: "High" },
+          { label: "Other (Specify)", severity: "Moderate" }
+        ]
       },
       "Obstruction": {
         prompt: "Specify the obstruction:",
-        options: ["Fallen branch", "Fallen tree", "Road obstruction", "Other (Specify)"]
+        options: [
+          { label: "Fallen branch", severity: "Low" },
+          { label: "Fallen tree", severity: "High" },
+          { label: "Road obstruction", severity: "Moderate" },
+          { label: "Other (Specify)", severity: "Moderate" }
+        ]
       },
       "Flooding": {
         prompt: "Specify the flooding:",
-        options: ["Small street flood", "Ankle-deep water", "Clogged drain", "Other (Specify)"]
+        options: [
+          { label: "Small street flood", severity: "Low" },
+          { label: "Ankle-deep water", severity: "Moderate" },
+          { label: "Clogged drain", severity: "Low" },
+          { label: "Other (Specify)", severity: "Moderate" }
+        ]
       },
       "Noise": {
         prompt: "Specify the noise or issue:",
-        options: ["Loud noise", "Neighbor dispute", "Public disturbance", "Other (Specify)"]
+        options: [
+          { label: "Loud noise", severity: "Low" },
+          { label: "Neighbor dispute", severity: "Moderate" },
+          { label: "Public disturbance", severity: "Moderate" },
+          { label: "Other (Specify)", severity: "Moderate" }
+        ]
       },
       "Theft": {
         prompt: "Specify the incident:",
-        options: ["Small theft", "Vandalism", "Damaged property", "Other (Specify)"]
+        options: [
+          { label: "Small theft", severity: "Moderate" },
+          { label: "Vandalism", severity: "Moderate" },
+          { label: "Damaged property", severity: "Low" },
+          { label: "Other (Specify)", severity: "Moderate" }
+        ]
+      },
+      "Blotter": {
+        prompt: "Specify the blotter concern:",
+        options: [
+          { label: "Neighbor quarrel / dispute", severity: "Moderate" },
+          { label: "Theft", severity: "High" },
+          { label: "Harassment / threats", severity: "High" },
+          { label: "Property damage", severity: "Moderate" },
+          { label: "Other (Specify)", severity: "Moderate" }
+        ]
       },
       "Other": {
         prompt: "Please specify what happened:",
+        defaultSeverity: "Low",
         options: []
       }
     };
+
+    let reportMap;
+    let reportMarker;
+    const defaultLat = 14.38350;
+    const defaultLng = 120.92780;
 
     function toggleSidebar() {
       const sidebar = document.getElementById('sidebar');
@@ -450,17 +814,275 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       }
     }
 
+    function isBlotterSelected() {
+      const blotterRadio = document.getElementById('cat_blotter');
+      return Boolean(blotterRadio && blotterRadio.checked);
+    }
+
+    function validateNameField(inputId, errorId, options) {
+      const inputEl = document.getElementById(inputId);
+      const errEl = document.getElementById(errorId);
+      if (!inputEl || !errEl) return true;
+
+      const raw = inputEl.value;
+      const trimmed = raw.trim();
+      const requiredWhenBlotter = Boolean(options && options.requiredWhenBlotter);
+      const activeBlotter = isBlotterSelected();
+
+      if (trimmed === '') {
+        if (activeBlotter && requiredWhenBlotter) {
+          errEl.textContent = 'You should input a valid name.';
+          errEl.style.display = 'block';
+          inputEl.classList.add('input-invalid');
+          return false;
+        }
+        errEl.style.display = 'none';
+        inputEl.classList.remove('input-invalid');
+        return true;
+      }
+
+      const hasDigits = /\d/.test(trimmed);
+      const validPattern = /^[A-Za-zÀ-ÖØ-öø-ÿ\s.'\-\/,]+$/;
+      if (hasDigits || !validPattern.test(trimmed)) {
+        errEl.textContent = 'You should input a valid name (letters only, no numbers).';
+        errEl.style.display = 'block';
+        inputEl.classList.add('input-invalid');
+        return false;
+      }
+
+      errEl.style.display = 'none';
+      inputEl.classList.remove('input-invalid');
+      return true;
+    }
+
+    function validateContactNumberField() {
+      const inputEl = document.getElementById('blotterContactNumberInput');
+      const errEl = document.getElementById('errContactNumber');
+      if (!inputEl || !errEl) return true;
+
+      const trimmed = inputEl.value.trim();
+      const activeBlotter = isBlotterSelected();
+
+      if (trimmed === '') {
+        if (activeBlotter) {
+          errEl.textContent = 'You should input a valid 11-digit contact number (e.g. 09289687169).';
+          errEl.style.display = 'block';
+          inputEl.classList.add('input-invalid');
+          return false;
+        }
+        errEl.style.display = 'none';
+        inputEl.classList.remove('input-invalid');
+        return true;
+      }
+
+      if (/[A-Za-z]/.test(trimmed)) {
+        errEl.textContent = 'You should input a valid contact number (letters are not allowed).';
+        errEl.style.display = 'block';
+        inputEl.classList.add('input-invalid');
+        return false;
+      }
+
+      if (!/^[0-9+\-\s()]+$/.test(trimmed)) {
+        errEl.textContent = 'You should input a valid 11-digit contact number.';
+        errEl.style.display = 'block';
+        inputEl.classList.add('input-invalid');
+        return false;
+      }
+
+      const digits = trimmed.replace(/\D+/g, '');
+      const isElevenPh = (digits.length === 11 && digits.startsWith('09'));
+      const isTwelvePh = (digits.length === 12 && digits.startsWith('639'));
+      const isTenPh = (digits.length === 10 && digits.startsWith('9'));
+
+      if (!isElevenPh && !isTwelvePh && !isTenPh) {
+        errEl.textContent = 'You should input a valid 11-digit contact number (e.g. 09289687169; numbers below 10 digits are invalid).';
+        errEl.style.display = 'block';
+        inputEl.classList.add('input-invalid');
+        return false;
+      }
+
+      errEl.style.display = 'none';
+      inputEl.classList.remove('input-invalid');
+      return true;
+    }
+
+    function validateContactMethodField() {
+      const selectEl = document.getElementById('blotterMessageMethodSelect');
+      const errEl = document.getElementById('errContactMethod');
+      if (!selectEl || !errEl) return true;
+
+      if (!isBlotterSelected()) {
+        errEl.style.display = 'none';
+        selectEl.classList.remove('input-invalid');
+        return true;
+      }
+
+      if (selectEl.value.trim() === '') {
+        errEl.textContent = 'Please select how barangay staff should contact you.';
+        errEl.style.display = 'block';
+        selectEl.classList.add('input-invalid');
+        return false;
+      }
+
+      errEl.style.display = 'none';
+      selectEl.classList.remove('input-invalid');
+      return true;
+    }
+
+    function runAllBlotterValidations(focusFirstInvalid) {
+      if (!isBlotterSelected()) return true;
+
+      const checks = [
+        { ok: validateNameField('blotterComplainantNameInput', 'errComplainantName', { requiredWhenBlotter: true }), el: document.getElementById('blotterComplainantNameInput') },
+        { ok: validateContactNumberField(), el: document.getElementById('blotterContactNumberInput') },
+        { ok: validateContactMethodField(), el: document.getElementById('blotterMessageMethodSelect') },
+        { ok: validateNameField('blotterRespondentInput', 'errRespondentName', { requiredWhenBlotter: true }), el: document.getElementById('blotterRespondentInput') },
+        { ok: validateNameField('blotterWitnessesInput', 'errWitnessesName', { requiredWhenBlotter: false }), el: document.getElementById('blotterWitnessesInput') }
+      ];
+
+      const firstBad = checks.find(item => !item.ok);
+      if (firstBad) {
+        if (focusFirstInvalid && firstBad.el) {
+          firstBad.el.focus();
+          firstBad.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        return false;
+      }
+      return true;
+    }
+
+    function setSeverityLevel(level, subLabel) {
+      const targetRadio = document.querySelector('input[name="priority"][value="' + level + '"]');
+      if (targetRadio) {
+        targetRadio.checked = true;
+      }
+      const hintEl = document.getElementById('severityHintText');
+      if (hintEl) {
+        hintEl.textContent = subLabel
+          ? 'Suggested "' + level + '" for ' + subLabel.toLowerCase() + ' (you can change this).'
+          : 'Selected severity: ' + level + '.';
+      }
+    }
+
+    function updatePinnedLocation(lat, lng, shouldReverseGeocode) {
+      const fixedLat = Number(lat).toFixed(5);
+      const fixedLng = Number(lng).toFixed(5);
+
+      document.getElementById('reportLatitude').value = fixedLat;
+      document.getElementById('reportLongitude').value = fixedLng;
+      document.getElementById('geoCoordsDisplay').textContent = 'Pin: ' + fixedLat + ', ' + fixedLng;
+
+      if (shouldReverseGeocode) {
+        const locInput = document.getElementById('reportLocationInput');
+        fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + fixedLat + '&lon=' + fixedLng)
+          .then(res => res.json())
+          .then(data => {
+            if (data && data.display_name) {
+              const parts = data.display_name.split(',').slice(0, 3).map(s => s.trim());
+              locInput.value = parts.join(', ');
+            } else if (!locInput.value.trim()) {
+              locInput.value = 'Pinned location (' + fixedLat + ', ' + fixedLng + ')';
+            }
+          })
+          .catch(() => {
+            if (!locInput.value.trim()) {
+              locInput.value = 'Pinned location (' + fixedLat + ', ' + fixedLng + ')';
+            }
+          });
+      }
+    }
+
+    function initReportMap() {
+      const mapEl = document.getElementById('reportMap');
+      if (!mapEl || typeof L === 'undefined') return;
+
+      reportMap = L.map('reportMap').setView([defaultLat, defaultLng], 16);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(reportMap);
+
+      reportMarker = L.marker([defaultLat, defaultLng], { draggable: true }).addTo(reportMap);
+
+      reportMarker.on('dragend', function (e) {
+        const pos = e.target.getLatLng();
+        updatePinnedLocation(pos.lat, pos.lng, true);
+      });
+
+      reportMap.on('click', function (e) {
+        reportMarker.setLatLng(e.latlng);
+        updatePinnedLocation(e.latlng.lat, e.latlng.lng, true);
+      });
+    }
+
+    function useCurrentLocation() {
+      const btn = document.getElementById('useCurrentLocationBtn');
+      if (!navigator.geolocation) {
+        alert('Geolocation is not supported by your browser. Please drag the pin on the map.');
+        return;
+      }
+
+      btn.textContent = 'Locating...';
+      btn.disabled = true;
+
+      navigator.geolocation.getCurrentPosition(
+        function (position) {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          if (reportMap && reportMarker) {
+            reportMap.setView([lat, lng], 17);
+            reportMarker.setLatLng([lat, lng]);
+          }
+          updatePinnedLocation(lat, lng, true);
+          btn.textContent = 'Use Current Location';
+          btn.disabled = false;
+        },
+        function () {
+          alert('Unable to retrieve your GPS location. Please allow location permission or drag the pin manually.');
+          btn.textContent = 'Use Current Location';
+          btn.disabled = false;
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function syncSubChipSelection(container) {
+      const chips = container.querySelectorAll('.sub-option-chip');
+      chips.forEach(chip => {
+        const r = chip.querySelector('input[type="radio"]');
+        if (r && r.checked) {
+          chip.classList.add('is-selected');
+        } else {
+          chip.classList.remove('is-selected');
+        }
+      });
+    }
+
     function handleCategoryChange(categoryName) {
       const popupBox = document.getElementById('specifyPopupBox');
       const popupTitle = document.getElementById('specifyPopupTitle');
       const subContainer = document.getElementById('subOptionsContainer');
       const customWrapper = document.getElementById('customSpecifyWrapper');
       const customInput = document.getElementById('specificOtherInput');
+      const blotterBox = document.getElementById('blotterExtraBox');
 
       const config = categorySubOptions[categoryName];
       if (!config) {
         popupBox.style.display = 'none';
+        blotterBox.style.display = 'none';
         return;
+      }
+
+      if (categoryName === 'Blotter') {
+        blotterBox.style.display = 'block';
+      } else {
+        blotterBox.style.display = 'none';
+        document.querySelectorAll('#blotterExtraBox .field-error-msg').forEach(el => {
+          el.style.display = 'none';
+        });
+        document.querySelectorAll('#blotterExtraBox .form-control').forEach(el => {
+          el.classList.remove('input-invalid');
+        });
       }
 
       popupBox.style.display = 'block';
@@ -472,13 +1094,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         subContainer.style.display = 'none';
         customWrapper.style.display = 'block';
         customInput.required = true;
+        setSeverityLevel(config.defaultSeverity || 'Low', categoryName);
         customInput.focus();
       } else {
         subContainer.style.display = 'flex';
         customWrapper.style.display = 'none';
         customInput.required = false;
 
-        config.options.forEach((optText, idx) => {
+        config.options.forEach((optItem, idx) => {
+          const optText = optItem.label;
+          const optSeverity = optItem.severity || 'Low';
+
           const label = document.createElement('label');
           label.className = 'sub-option-chip';
 
@@ -488,9 +1114,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           radio.value = optText;
           if (idx === 0) {
             radio.checked = true;
+            setSeverityLevel(optSeverity, optText);
           }
 
           radio.addEventListener('change', () => {
+            syncSubChipSelection(subContainer);
+            setSeverityLevel(optSeverity, optText);
             if (optText === 'Other (Specify)') {
               customWrapper.style.display = 'block';
               customInput.required = true;
@@ -509,10 +1138,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           label.appendChild(span);
           subContainer.appendChild(label);
         });
+
+        syncSubChipSelection(subContainer);
       }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      initReportMap();
+
       const radios = document.querySelectorAll('input[name="category"]');
       radios.forEach(radio => {
         radio.addEventListener('change', () => {
@@ -521,6 +1154,56 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           }
         });
       });
+
+      const complainantNameEl = document.getElementById('blotterComplainantNameInput');
+      if (complainantNameEl) {
+        ['input', 'blur'].forEach(ev => {
+          complainantNameEl.addEventListener(ev, () => {
+            validateNameField('blotterComplainantNameInput', 'errComplainantName', { requiredWhenBlotter: true });
+          });
+        });
+      }
+
+      const contactNumEl = document.getElementById('blotterContactNumberInput');
+      if (contactNumEl) {
+        ['input', 'blur'].forEach(ev => {
+          contactNumEl.addEventListener(ev, validateContactNumberField);
+        });
+      }
+
+      const contactMethodEl = document.getElementById('blotterMessageMethodSelect');
+      if (contactMethodEl) {
+        ['change', 'blur'].forEach(ev => {
+          contactMethodEl.addEventListener(ev, validateContactMethodField);
+        });
+      }
+
+      const respondentEl = document.getElementById('blotterRespondentInput');
+      if (respondentEl) {
+        ['input', 'blur'].forEach(ev => {
+          respondentEl.addEventListener(ev, () => {
+            validateNameField('blotterRespondentInput', 'errRespondentName', { requiredWhenBlotter: true });
+          });
+        });
+      }
+
+      const witnessesEl = document.getElementById('blotterWitnessesInput');
+      if (witnessesEl) {
+        ['input', 'blur'].forEach(ev => {
+          witnessesEl.addEventListener(ev, () => {
+            validateNameField('blotterWitnessesInput', 'errWitnessesName', { requiredWhenBlotter: false });
+          });
+        });
+      }
+
+      const formEl = document.getElementById('incidentReportForm');
+      if (formEl) {
+        formEl.addEventListener('submit', (e) => {
+          if (!runAllBlotterValidations(true)) {
+            e.preventDefault();
+          }
+        });
+      }
     });
   </script>
 

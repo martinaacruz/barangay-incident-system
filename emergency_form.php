@@ -10,13 +10,34 @@ if ($is_logged_in && $_SESSION['role'] !== 'resident') {
 $user_id = $_SESSION['user_id'] ?? null;
 $error_msg = "";
 $submit_success = false;
-$allowed_priorities = ["Minor", "Urgent", "Critical"];
+$allowed_priorities = ["Urgent", "Critical"];
+
+function is_valid_emergency_mobile(string $val): bool {
+    $trimmed = trim($val);
+    if ($trimmed === '') {
+        return false;
+    }
+    if (!preg_match('/^[0-9+\-\s()]+$/', $trimmed)) {
+        return false;
+    }
+    $digits = preg_replace('/\D+/', '', $trimmed);
+    $isElevenPh = (strlen($digits) === 11 && strpos($digits, '09') === 0);
+    $isTwelvePh = (strlen($digits) === 12 && strpos($digits, '639') === 0);
+    $isTenPh = (strlen($digits) === 10 && strpos($digits, '9') === 0);
+    return ($isElevenPh || $isTwelvePh || $isTenPh);
+}
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $category = trim($_POST['category'] ?? '');
     $specific_option = trim($_POST['specific_option'] ?? '');
-    $specific_other = trim($_POST['specific_other'] ?? '');
+    $specific_other = trim($_POST['other_specify'] ?? ($_POST['specific_other'] ?? ''));
     $location = trim($_POST['location'] ?? '');
+    $latitude = trim($_POST['latitude'] ?? '');
+    $longitude = trim($_POST['longitude'] ?? '');
+    if ($latitude !== '' && $longitude !== '' && strpos($location, 'Pin:') === false) {
+        $location .= " (Pin: " . $latitude . ", " . $longitude . ")";
+    }
+
     $inside_malagasang = $_POST['inside_malagasang'] ?? 'Yes';
     $mobile = trim($_POST['mobile'] ?? '');
     $priority = trim($_POST['priority'] ?? 'Urgent');
@@ -44,6 +65,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (empty($category) || empty($location)) {
         $error_msg = "Please fill in all required fields (Category and Location).";
+    } elseif (!is_valid_emergency_mobile($mobile)) {
+        $error_msg = "Please enter a valid 11-digit mobile number (e.g. 09289687169).";
     } else {
         $stmt = $conn->prepare("INSERT INTO incidents (user_id, category, description, priority, location, inside_malagasang, is_emergency, status, created_at) VALUES (?, ?, ?, ?, ?, ?, 1, 'pending', NOW())");
         if ($stmt) {
@@ -67,6 +90,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Minor Emergency Report - Barangay Malagasang 1-D</title>
   <link rel="stylesheet" href="resident_style.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
   <style>
     .success-modal-overlay {
       display: <?php echo $submit_success ? 'flex' : 'none'; ?>;
@@ -80,23 +104,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
     }
     .success-modal-box h2 { color: #c53030; font-size: 22px; margin-bottom: 10px; }
-    .success-modal-box p { color: #4a5568; font-size: 14px; margin-bottom: 20px; }
+    .success-modal-box p { color: #4a5568; font-size: 14px; margin-bottom: 20px; line-height: 1.5; }
     .success-modal-btn {
       background: #c53030; color: white; border: none;
       padding: 10px 20px; border-radius: 6px; font-weight: bold;
       font-size: 14px; cursor: pointer; text-decoration: none; display: inline-block;
     }
     .top-nav a.back-home { color: white; text-decoration: none; font-size: 14px; }
+    .emergency-box-card {
+      line-height: 1.5;
+    }
     .emergency-subtitle {
       font-size: 13px;
       color: #718096;
-      margin-top: -6px;
-      margin-bottom: 16px;
+      margin-top: -4px;
+      margin-bottom: 18px;
+      line-height: 1.5;
     }
     .emergency-specify-box {
       display: none;
       margin-bottom: 20px;
-      padding: 14px;
+      padding: 16px;
       background: #fffaf0;
       border: 1px solid #fbd38d;
       border-radius: 8px;
@@ -105,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       font-size: 13px;
       font-weight: bold;
       color: #742a2a;
-      margin-bottom: 8px;
+      margin-bottom: 10px;
     }
     .emergency-sub-options {
       display: flex;
@@ -116,40 +144,126 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     .emergency-sub-chip {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
       background: #ffffff;
       border: 1px solid #cbd5e0;
       border-radius: 999px;
-      padding: 6px 12px;
+      padding: 6px 14px;
       font-size: 12px;
       font-weight: 600;
       color: #2d3748;
       cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .emergency-sub-chip:hover {
+      border-color: #c53030;
     }
     .emergency-sub-chip input[type="radio"] {
-      margin: 0;
+      display: none;
+    }
+    .emergency-sub-chip.is-selected {
+      background: #c53030;
+      border-color: #9b2c2c;
+      color: #ffffff;
     }
     .emergency-warning-note {
-      margin-top: 8px;
+      margin-top: 10px;
       padding: 10px 12px;
       background: #fff5f5;
       border-left: 4px solid #c53030;
       border-radius: 4px;
       font-size: 12px;
       color: #742a2a;
-      line-height: 1.45;
+      line-height: 1.5;
+    }
+    .geo-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .btn-geo-emergency {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #c53030;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 8px 14px;
+      font-size: 12px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+    .btn-geo-emergency:hover {
+      background: #9b2c2c;
+    }
+    .geo-coords-text {
+      font-size: 12px;
+      color: #4a5568;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .geo-map-box {
+      width: 100%;
+      height: 230px;
+      border-radius: 8px;
+      border: 1px solid #cbd5e0;
+      margin-bottom: 8px;
+      z-index: 1;
+    }
+    .geo-hint {
+      font-size: 12px;
+      color: #718096;
+      margin-bottom: 16px;
+    }
+    .form-row {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 768px) {
+      .form-row {
+        grid-template-columns: 1fr;
+      }
+    }
+    .form-row input[type="text"],
+    .form-row input[type="tel"],
+    .emergency-specify-box input[type="text"] {
+      width: 100%;
+      padding: 10px 12px;
+      border: 1px solid #cbd5e0;
+      border-radius: 6px;
+      font-size: 13px;
+      background: #ffffff;
+      box-sizing: border-box;
+      overflow-wrap: anywhere;
+    }
+    .input-invalid {
+      border-color: #c53030 !important;
+      background-color: #fff5f5 !important;
+    }
+    .field-error-msg {
+      display: none;
+      font-size: 12px;
+      font-weight: 600;
+      color: #c53030;
+      margin-top: 5px;
+      line-height: 1.4;
     }
     .severity-group {
       display: flex;
       gap: 8px;
       flex-wrap: wrap;
-      padding-top: 6px;
+      padding-top: 4px;
     }
     .severity-chip {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 8px 12px;
+      padding: 8px 14px;
       border: 1px solid #cbd5e0;
       border-radius: 6px;
       background: #f7fafc;
@@ -225,7 +339,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="alert alert-danger"><?php echo htmlspecialchars($error_msg); ?></div>
           <?php endif; ?>
 
-          <form action="" method="POST">
+          <form action="" method="POST" id="emergencyReportForm">
 
             <label class="field-label" style="margin-bottom: 10px;">What is happening?</label>
             <div class="emergency-pill-grid">
@@ -246,10 +360,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               <div id="emergencyWarningNote" class="emergency-warning-note"></div>
             </div>
 
+            <div class="geo-toolbar">
+              <button type="button" id="emergencyGeoBtn" class="btn-geo-emergency" onclick="useEmergencyCurrentLocation()">Use Current Location</button>
+              <span id="emergencyCoordsDisplay" class="geo-coords-text">Pin: 14.38350, 120.92780</span>
+            </div>
+
+            <div id="emergencyMap" class="geo-map-box"></div>
+            <div class="geo-hint">Tap "Use Current Location" or drag the pin on the map to mark your exact spot.</div>
+
+            <input type="hidden" name="latitude" id="emergencyLatitude" value="14.38350">
+            <input type="hidden" name="longitude" id="emergencyLongitude" value="120.92780">
+
             <div class="form-row">
               <div>
                 <label class="field-label">Where? (purok, street, landmark)</label>
-                <input type="text" name="location" placeholder="e.g. near the basketball court" required>
+                <input type="text" name="location" id="emergencyLocationInput" placeholder="e.g. near the basketball court" required>
               </div>
               <div>
                 <label class="field-label">Inside Malagasang 1D?</label>
@@ -260,18 +385,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               </div>
             </div>
 
-            <div class="form-row" style="margin-top: 15px;">
+            <div class="form-row" style="margin-top: 16px;">
               <div>
                 <label class="field-label">Your mobile number</label>
-                <input type="tel" name="mobile" placeholder="09XX XXX XXXX">
+                <input type="tel" name="mobile" id="emergencyMobileInput" placeholder="e.g. 09289687169" required>
+                <div id="errEmergencyMobile" class="field-error-msg">You should input a valid 11-digit mobile number (e.g. 09289687169).</div>
               </div>
               <div>
                 <label class="field-label">Severity level</label>
                 <div class="severity-group">
-                  <label class="severity-chip">
-                    <input type="radio" name="priority" value="Minor">
-                    <span>Minor</span>
-                  </label>
                   <label class="severity-chip">
                     <input type="radio" name="priority" value="Urgent" checked>
                     <span>Urgent</span>
@@ -285,7 +407,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             </div>
 
             <div class="checkbox-container" style="margin: 20px 0; display: flex; align-items: center; gap: 10px; font-size: 13px;">
-              <input type="checkbox" name="confirm_emergency" value="1" required style="accent-color: #c53030; width: 16px; height: 16px;">
+              <input type="checkbox" name="confirm_emergency" value="1" required style="accent-color: #c53030; width: 16px; height: 16px; flex-shrink: 0;">
               <span>This is a real minor emergency. I understand false reports can be blocked.</span>
             </div>
 
@@ -297,6 +419,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </main>
   </div>
 
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script>
     const emergencyCategoryConfig = {
       "Fire": {
@@ -331,6 +454,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       }
     };
 
+    let emergencyMap;
+    let emergencyMarker;
+    const emergDefaultLat = 14.38350;
+    const emergDefaultLng = 120.92780;
+
     function toggleSidebar() {
       var sidebar = document.getElementById('sidebar');
       if (sidebar) sidebar.classList.toggle('open');
@@ -339,6 +467,145 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       var sidebar = document.getElementById('sidebar');
       if (sidebar && sidebar.classList.contains('open')) sidebar.classList.remove('open');
     }
+
+    function validateEmergencyMobile() {
+      const inputEl = document.getElementById('emergencyMobileInput');
+      const errEl = document.getElementById('errEmergencyMobile');
+      if (!inputEl || !errEl) return true;
+
+      const trimmed = inputEl.value.trim();
+      if (trimmed === '') {
+        errEl.textContent = 'You should input a valid 11-digit mobile number (e.g. 09289687169).';
+        errEl.style.display = 'block';
+        inputEl.classList.add('input-invalid');
+        return false;
+      }
+
+      if (/[A-Za-z]/.test(trimmed)) {
+        errEl.textContent = 'You should input a valid mobile number (letters are not allowed).';
+        errEl.style.display = 'block';
+        inputEl.classList.add('input-invalid');
+        return false;
+      }
+
+      if (!/^[0-9+\-\s()]+$/.test(trimmed)) {
+        errEl.textContent = 'You should input a valid 11-digit mobile number.';
+        errEl.style.display = 'block';
+        inputEl.classList.add('input-invalid');
+        return false;
+      }
+
+      const digits = trimmed.replace(/\D+/g, '');
+      const isElevenPh = (digits.length === 11 && digits.startsWith('09'));
+      const isTwelvePh = (digits.length === 12 && digits.startsWith('639'));
+      const isTenPh = (digits.length === 10 && digits.startsWith('9'));
+
+      if (!isElevenPh && !isTwelvePh && !isTenPh) {
+        errEl.textContent = 'You should input a valid 11-digit mobile number (e.g. 09289687169; numbers below 10 digits are invalid).';
+        errEl.style.display = 'block';
+        inputEl.classList.add('input-invalid');
+        return false;
+      }
+
+      errEl.style.display = 'none';
+      inputEl.classList.remove('input-invalid');
+      return true;
+    }
+
+    function updateEmergencyPinnedLocation(lat, lng, shouldReverseGeocode) {
+      const fixedLat = Number(lat).toFixed(5);
+      const fixedLng = Number(lng).toFixed(5);
+
+      document.getElementById('emergencyLatitude').value = fixedLat;
+      document.getElementById('emergencyLongitude').value = fixedLng;
+      document.getElementById('emergencyCoordsDisplay').textContent = 'Pin: ' + fixedLat + ', ' + fixedLng;
+
+      if (shouldReverseGeocode) {
+        const locInput = document.getElementById('emergencyLocationInput');
+        fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=' + fixedLat + '&lon=' + fixedLng)
+          .then(res => res.json())
+          .then(data => {
+            if (data && data.display_name) {
+              const parts = data.display_name.split(',').slice(0, 3).map(s => s.trim());
+              locInput.value = parts.join(', ');
+            } else if (!locInput.value.trim()) {
+              locInput.value = 'Pinned location (' + fixedLat + ', ' + fixedLng + ')';
+            }
+          })
+          .catch(() => {
+            if (!locInput.value.trim()) {
+              locInput.value = 'Pinned location (' + fixedLat + ', ' + fixedLng + ')';
+            }
+          });
+      }
+    }
+
+    function initEmergencyMap() {
+      const mapEl = document.getElementById('emergencyMap');
+      if (!mapEl || typeof L === 'undefined') return;
+
+      emergencyMap = L.map('emergencyMap').setView([emergDefaultLat, emergDefaultLng], 16);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      }).addTo(emergencyMap);
+
+      emergencyMarker = L.marker([emergDefaultLat, emergDefaultLng], { draggable: true }).addTo(emergencyMap);
+
+      emergencyMarker.on('dragend', function (e) {
+        const pos = e.target.getLatLng();
+        updateEmergencyPinnedLocation(pos.lat, pos.lng, true);
+      });
+
+      emergencyMap.on('click', function (e) {
+        emergencyMarker.setLatLng(e.latlng);
+        updateEmergencyPinnedLocation(e.latlng.lat, e.latlng.lng, true);
+      });
+    }
+
+    function useEmergencyCurrentLocation() {
+      const btn = document.getElementById('emergencyGeoBtn');
+      if (!navigator.geolocation) {
+        alert('Geolocation is not supported by your browser. Please drag the pin on the map.');
+        return;
+      }
+
+      btn.textContent = 'Locating...';
+      btn.disabled = true;
+
+      navigator.geolocation.getCurrentPosition(
+        function (position) {
+          const lat = position.coords.latitude;
+          const lng = position.coords.longitude;
+          if (emergencyMap && emergencyMarker) {
+            emergencyMap.setView([lat, lng], 17);
+            emergencyMarker.setLatLng([lat, lng]);
+          }
+          updateEmergencyPinnedLocation(lat, lng, true);
+          btn.textContent = 'Use Current Location';
+          btn.disabled = false;
+        },
+        function () {
+          alert('Unable to retrieve your GPS location. Please allow location permission or drag the pin manually.');
+          btn.textContent = 'Use Current Location';
+          btn.disabled = false;
+        },
+        { enableHighAccuracy: true, timeout: 10000 }
+      );
+    }
+
+    function syncEmergencyChipSelection(container) {
+      const chips = container.querySelectorAll('.emergency-sub-chip');
+      chips.forEach(chip => {
+        const r = chip.querySelector('input[type="radio"]');
+        if (r && r.checked) {
+          chip.classList.add('is-selected');
+        } else {
+          chip.classList.remove('is-selected');
+        }
+      });
+    }
+
     function handleEmergencyCategoryChange(selectedValue) {
       const box = document.getElementById('emergencySpecifyBox');
       const title = document.getElementById('emergencySpecifyTitle');
@@ -382,6 +649,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           }
 
           radio.addEventListener('change', () => {
+            syncEmergencyChipSelection(subContainer);
             if (optText === 'Other (Specify)') {
               otherWrap.style.display = 'block';
               otherInput.required = true;
@@ -400,8 +668,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           label.appendChild(span);
           subContainer.appendChild(label);
         });
+
+        syncEmergencyChipSelection(subContainer);
       }
     }
+
+    document.addEventListener('DOMContentLoaded', function () {
+      initEmergencyMap();
+
+      const mobileEl = document.getElementById('emergencyMobileInput');
+      if (mobileEl) {
+        ['input', 'blur'].forEach(ev => {
+          mobileEl.addEventListener(ev, validateEmergencyMobile);
+        });
+      }
+
+      const formEl = document.getElementById('emergencyReportForm');
+      if (formEl) {
+        formEl.addEventListener('submit', function (e) {
+          if (!validateEmergencyMobile()) {
+            e.preventDefault();
+            if (mobileEl) {
+              mobileEl.focus();
+              mobileEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            }
+          }
+        });
+      }
+    });
   </script>
 </body>
 </html>

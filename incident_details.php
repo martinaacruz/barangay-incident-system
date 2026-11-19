@@ -54,6 +54,7 @@ $statuses   = ["pending" => "Pending", "in_progress" => "In Progress", "resolved
 $ambulance  = ["none" => "None", "requested" => "Requested", "dispatched" => "Dispatched", "en_route" => "En route", "on_scene" => "On scene", "returning" => "Returning"];
 
 $is_emergency = ((int)($incident['is_emergency'] ?? 0) === 1 || strpos((string)($incident['description'] ?? ''), 'EMERGENCY') !== false);
+$happened_on_display = !empty($incident['date_time']) ? $incident['date_time'] : ($incident['created_at'] ?? '');
 
 $photo = $incident['photo'] ?? '';
 $photo_path = "uploads/" . $photo;
@@ -93,10 +94,8 @@ $active = "dashboard";
         <div class="detail-group"><div class="detail-label">Description</div><div class="detail-value"><?php echo htmlspecialchars($incident['description']); ?></div></div>
         <div class="detail-group"><div class="detail-label">Location</div><div class="detail-value"><?php echo htmlspecialchars($incident['location']); ?></div></div>
         <div class="detail-group"><div class="detail-label">Inside Malagasang 1D</div><div class="detail-value"><?php echo htmlspecialchars($incident['inside_malagasang'] ?? ''); ?></div></div>
-        <?php if (!empty($incident['date_time'])): ?>
-        <div class="detail-group"><div class="detail-label">Happened on</div><div class="detail-value"><?php echo $incident['date_time']; ?></div></div>
-        <?php endif; ?>
-        <div class="detail-group"><div class="detail-label">Reported</div><div class="detail-value"><?php echo $incident['created_at']; ?></div></div>
+        <div class="detail-group"><div class="detail-label">Happened on</div><div class="detail-value"><?php echo htmlspecialchars($happened_on_display); ?></div></div>
+        <div class="detail-group"><div class="detail-label">Reported</div><div class="detail-value"><?php echo htmlspecialchars($incident['created_at']); ?></div></div>
         <div class="detail-group"><div class="detail-label">Priority</div><div class="detail-value"><?php echo htmlspecialchars($current_priority); ?></div></div>
         <div class="detail-group"><div class="detail-label">Ambulance</div><div class="detail-value"><?php echo htmlspecialchars(str_replace('_', ' ', $incident['ambulance_status'] ?? '')); ?></div></div>
       </div>
