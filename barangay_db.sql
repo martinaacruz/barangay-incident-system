@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Nov 16, 2026 at 10:27 AM
+-- Generation Time: Nov 21, 2026 at 01:11 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -20,6 +20,30 @@ SET time_zone = "+00:00";
 --
 -- Database: `barangay_db`
 --
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `appointments`
+--
+
+CREATE TABLE `appointments` (
+  `appointment_id` int(11) NOT NULL,
+  `incident_id` int(11) NOT NULL,
+  `scheduled_by` int(11) NOT NULL,
+  `appt_date` date NOT NULL,
+  `appt_time` time NOT NULL,
+  `reason` varchar(255) NOT NULL,
+  `status` varchar(20) NOT NULL DEFAULT 'scheduled',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+--
+-- Dumping data for table `appointments`
+--
+
+INSERT INTO `appointments` (`appointment_id`, `incident_id`, `scheduled_by`, `appt_date`, `appt_time`, `reason`, `status`, `created_at`) VALUES
+(1, 15, 1, '2026-11-21', '22:49:00', 'cfsvbs', 'scheduled', '2026-11-20 14:50:08');
 
 -- --------------------------------------------------------
 
@@ -53,13 +77,17 @@ INSERT INTO `incidents` (`incident_id`, `user_id`, `category`, `description`, `l
 (2, 3, 'Road Damage', 'fssvddsvd', 'malagasang', 'Critical', 'resolved', 'dispatched', '2026-11-02 14:30:32', 0, 'Yes', NULL, NULL, 0),
 (3, 3, 'Theft', '32223', 'malagasang', 'Minor', 'pending', 'none', '2026-11-03 02:22:48', 0, 'Yes', NULL, NULL, 0),
 (4, 4, 'Noise Complaint', 'mm', 'jade', 'Minor', 'pending', 'none', '2026-11-08 16:35:53', 0, 'Yes', NULL, NULL, 0),
-(5, 4, 'Flooding / Drainage', 'dzsd', 'jade', 'Minor', 'pending', 'none', '2026-11-08 16:36:12', 0, 'Yes', NULL, NULL, 0),
-(6, 4, 'Noise Complaint', 'ff', 'Malagasang (Lat: 14.420201, Lng: 120.924016)', 'Minor', 'resolved', 'none', '2026-11-08 16:40:40', 0, 'Yes', NULL, NULL, 0),
-(7, 4, 'Flooding / Drainage', 'dad', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Critical', 'resolved', 'requested', '2026-11-08 16:50:52', 0, 'Yes', NULL, NULL, 0),
+(5, 4, 'Flooding / Drainage', 'dzsd', 'jade', 'Minor', 'resolved', 'none', '2026-11-08 16:36:12', 0, 'Yes', NULL, NULL, 1),
+(6, 4, 'Noise Complaint', 'ff', 'Malagasang (Lat: 14.420201, Lng: 120.924016)', 'Minor', 'resolved', 'none', '2026-11-08 16:40:40', 0, 'Yes', NULL, NULL, 1),
+(7, 4, 'Flooding / Drainage', 'dad', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Critical', 'resolved', 'requested', '2026-11-08 16:50:52', 0, 'Yes', NULL, NULL, 1),
 (8, 4, 'Theft', 'dh', 'Malagasang (Lat: 14.418487, Lng: 120.924780)', 'Urgent', 'invalid', 'dispatched', '2026-11-08 16:56:55', 0, 'Yes', NULL, NULL, 0),
-(9, 4, 'Fire', 'firee', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Minor', 'resolved', 'en_route', '2026-11-09 10:52:42', 1, 'Yes', '2026-11-09 11:51:00', '1794221562_RobloxScreenShot20261006_004310485.png', 0),
-(10, 4, 'Fire', 'Mobile: Not provided', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Minor', 'resolved', 'none', '2026-11-09 10:53:30', 1, 'Yes', NULL, NULL, 0),
-(11, 4, 'Theft', 'fsf', 'jade', 'Minor', 'pending', 'dispatched', '2026-11-09 11:29:51', 0, 'Yes', '2026-11-09 12:29:00', '1794223791_Roblox-2026-10-27T14_55_10.887Z.mp4', 0);
+(9, 4, 'Fire', 'firee', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Minor', 'resolved', 'en_route', '2026-11-09 10:52:42', 1, 'Yes', '2026-11-09 11:51:00', '1794221562_RobloxScreenShot20261006_004310485.png', 1),
+(10, 4, 'Fire', 'Mobile: Not provided', 'Malagasang (Lat: 14.416859, Lng: 120.928213)', 'Minor', 'resolved', 'none', '2026-11-09 10:53:30', 1, 'Yes', NULL, NULL, 1),
+(11, 4, 'Theft', 'fsf', 'jade', 'Minor', 'duplicate', 'dispatched', '2026-11-09 11:29:51', 0, 'Yes', '2026-11-09 12:29:00', '1794223791_Roblox-2026-10-27T14_55_10.887Z.mp4', 0),
+(12, 4, 'Noise', 'karaoke after 10 pm', 'b21 l14', 'Minor', 'pending', 'none', '2026-11-18 01:31:49', 0, 'Yes', '2026-11-18 08:34:00', '1794965509_RobloxScreenShot20260124_192404985.png', 0),
+(13, 4, 'Fire', 'Mobile: 09562512547', 'jade bball court', 'Minor', 'pending', 'none', '2026-11-18 01:35:17', 1, 'Yes', NULL, NULL, 0),
+(14, NULL, 'Other: dispute', 'Mobile: 09289687169 | Name: cee', 'b21', 'Minor', 'pending', 'none', '2026-11-18 01:41:24', 1, 'Yes', NULL, NULL, 0),
+(15, 4, 'Blotter', 'Specific Type: Neighbor quarrel / dispute | dafa | Complainant: test | Email Address: test@gmail.com | Contact Number: 09123456789 | How to Contact: Text / SMS | Person to Blotter: juan | Witnesses: tia | Barangay Visit Plan: For record / logging first', 'Malagasang (Lat: 14.416859, Lng: 120.928213) (Pin: 14.40712, 120.92311)', 'Moderate', 'pending', 'none', '2026-11-20 14:49:02', 0, 'Yes', '2026-11-20 15:47:00', '', 0);
 
 -- --------------------------------------------------------
 
@@ -115,7 +143,13 @@ INSERT INTO `status_logs` (`log_id`, `incident_id`, `changed_by`, `new_status`, 
 (32, 7, 1, 'duplicate', '', '2026-11-09 11:23:47'),
 (33, 7, 1, 'pending', '', '2026-11-09 11:23:48'),
 (34, 7, 1, 'resolved', '', '2026-11-09 16:18:19'),
-(35, 11, 1, 'pending', '', '2026-11-10 02:27:11');
+(35, 11, 1, 'pending', '', '2026-11-10 02:27:11'),
+(36, 8, 1, 'invalid', '', '2026-11-16 09:47:15'),
+(37, 11, 1, 'duplicate', '', '2026-11-18 01:22:12'),
+(38, 5, 1, 'resolved', '', '2026-11-18 01:23:00'),
+(39, 12, 1, 'pending', 'di naman', '2026-11-18 01:32:34'),
+(40, 12, 1, 'pending', 'di nmn', '2026-11-18 01:33:38'),
+(41, 15, 1, 'pending', 'Meeting scheduled on November 21, 2026 at 10:49 PM. Reason: cfsvbs', '2026-11-20 14:50:08');
 
 -- --------------------------------------------------------
 
@@ -129,21 +163,30 @@ CREATE TABLE `users` (
   `email` varchar(100) NOT NULL,
   `password` varchar(255) NOT NULL,
   `role` enum('resident','staff') DEFAULT 'resident',
-  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp(),
+  `contact_number` varchar(20) NOT NULL DEFAULT '',
+  `resident_type` varchar(50) NOT NULL DEFAULT ''
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Dumping data for table `users`
 --
 
-INSERT INTO `users` (`user_id`, `full_name`, `email`, `password`, `role`, `created_at`) VALUES
-(1, 'ynah', 'ynahcruz555@gmail.com', '$2y$10$puCW4CF4YCL12inFRwaGaOXF/QpYsI.N4x3KqMk75UtVeMsWr4kxi', 'staff', '2026-11-02 06:26:52'),
-(3, 'resi', 'resident@gmail.com', '$2y$10$UB0JkuI6KZv7nYkuSflz.OH95ENsBKCfSOunpUgQgrQ1ZF5.5j6xS', 'resident', '2026-11-02 14:28:03'),
-(4, 'test', 'test@gmail.com', '$2y$10$kOny1OKZSj2zdYv7V1KB4ORmAzc3B/UKJyqeRt6xUDUiPTZ1z.m2m', 'resident', '2026-11-08 16:11:28');
+INSERT INTO `users` (`user_id`, `full_name`, `email`, `password`, `role`, `created_at`, `contact_number`, `resident_type`) VALUES
+(1, 'ynah', 'ynahcruz555@gmail.com', '$2y$10$puCW4CF4YCL12inFRwaGaOXF/QpYsI.N4x3KqMk75UtVeMsWr4kxi', 'staff', '2026-11-02 06:26:52', '', ''),
+(3, 'resi', 'resident@gmail.com', '$2y$10$UB0JkuI6KZv7nYkuSflz.OH95ENsBKCfSOunpUgQgrQ1ZF5.5j6xS', 'resident', '2026-11-02 14:28:03', '', ''),
+(4, 'test', 'test@gmail.com', '$2y$10$kOny1OKZSj2zdYv7V1KB4ORmAzc3B/UKJyqeRt6xUDUiPTZ1z.m2m', 'resident', '2026-11-08 16:11:28', '', '');
 
 --
 -- Indexes for dumped tables
 --
+
+--
+-- Indexes for table `appointments`
+--
+ALTER TABLE `appointments`
+  ADD PRIMARY KEY (`appointment_id`),
+  ADD KEY `incident_id` (`incident_id`);
 
 --
 -- Indexes for table `incidents`
@@ -172,16 +215,22 @@ ALTER TABLE `users`
 --
 
 --
+-- AUTO_INCREMENT for table `appointments`
+--
+ALTER TABLE `appointments`
+  MODIFY `appointment_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=2;
+
+--
 -- AUTO_INCREMENT for table `incidents`
 --
 ALTER TABLE `incidents`
-  MODIFY `incident_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=12;
+  MODIFY `incident_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=16;
 
 --
 -- AUTO_INCREMENT for table `status_logs`
 --
 ALTER TABLE `status_logs`
-  MODIFY `log_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=36;
+  MODIFY `log_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=42;
 
 --
 -- AUTO_INCREMENT for table `users`
