@@ -1,9 +1,10 @@
 <?php
 require_once "db.php";
 require_once "functions.php";
+require_once "staff_functions.php";
 require_role("staff");
 
-$is_emergency = "(incidents.is_emergency = 1 OR incidents.description LIKE '%EMERGENCY%')";
+$is_emergency = ST_EMERGENCY_SQL;
 $needs_action = "incidents.status IN ('pending','in_progress')";
 
 function waiting_text($mins) {
@@ -11,17 +12,6 @@ function waiting_text($mins) {
     if ($mins < 1440) return floor($mins / 60) . " hr";
     $d = floor($mins / 1440);
     return $d . " day" . ($d > 1 ? "s" : "");
-}
-
-function priority_badge_style($priority) {
-    $p = strtolower(trim((string)$priority));
-    if ($p === 'critical') {
-        return "background:#fed7d7; color:#9b2c2c;";
-    }
-    if ($p === 'urgent') {
-        return "background:#feebc8; color:#9c4221;";
-    }
-    return "background:#edf2f7; color:#2d3748;";
 }
 
 $status = $conn->real_escape_string($_GET['status'] ?? '');
@@ -34,14 +24,13 @@ if ($date != '') $sql .= " AND DATE(incidents.created_at) = '$date'";
 if ($type == 'emergency') $sql .= " AND $is_emergency";
 if ($type == 'normal') $sql .= " AND NOT $is_emergency";
 
-$sql .= " ORDER BY ($is_emergency AND $needs_action) DESC, incidents.created_at DESC";
+$sql .= " ORDER BY ($is_emergency AND $needs_action) DESC, incidents.created_at ASC";
 $result = $conn->query($sql);
 
 function total($conn, $where) {
     return $conn->query("SELECT COUNT(*) AS t FROM incidents WHERE $where")->fetch_assoc()['t'];
 }
 
-$alert = $conn->query("SELECT * FROM incidents WHERE $is_emergency AND incidents.status = 'pending' ORDER BY created_at DESC LIMIT 1")->fetch_assoc();
 $amb = $conn->query("SELECT ambulance_status FROM incidents WHERE ambulance_status != 'none' AND ambulance_status != '' ORDER BY created_at DESC LIMIT 1")->fetch_assoc();
 $active = ($type == 'emergency') ? "emergency" : "dashboard";
 
@@ -53,7 +42,7 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - Barangay Staff</title>
   <link rel="stylesheet" href="resident_style.css">
-  <link rel="stylesheet" href="staff_style.css">
+  <link rel="stylesheet" href="staff_style.css?v=5">
   <style>
     .mini-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 20px; }
     @media (max-width: 768px) { .mini-grid { grid-template-columns: 1fr; } }
@@ -71,24 +60,13 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
     <h1>Dashboard</h1>
   </div>
 
-  <?php if ($alert): ?>
-  <div class="alert-emergency">
-    <span>
-      <b>EMERGENCY: <?php echo htmlspecialchars($alert['category']); ?> reported</b>
-      &middot; <?php echo htmlspecialchars($alert['location']); ?>
-      &middot; <?php echo $alert['created_at']; ?>
-    </span>
-    <a href="incident_details.php?id=<?php echo $alert['incident_id']; ?>">Respond</a>
-  </div>
-  <?php endif; ?>
-
   <div class="stat-grid">
     <div class="stat-card">
       <div class="num"><?php echo total($conn, "status = 'pending'"); ?></div>
       <div class="label">New</div>
     </div>
     <div class="stat-card red">
-      <div class="num"><?php echo total($conn, "(is_emergency = 1 OR description LIKE '%EMERGENCY%') AND status IN ('pending','in_progress')"); ?></div>
+      <div class="num"><?php echo total($conn, ST_EMERGENCY_SQL . " AND status IN ('pending','in_progress')"); ?></div>
       <div class="label">Emergency</div>
     </div>
     <div class="stat-card">
@@ -120,57 +98,53 @@ $active = ($type == 'emergency') ? "emergency" : "dashboard";
     <h3>Incidents</h3>
 
     <form method="GET" class="filter-row">
-      <input type="date" name="date" value="<?php echo htmlspecialchars($date); ?>">
-
-      <select name="type">
-        <option value="">All Reports</option>
-        <option value="emergency" <?php if ($type == 'emergency') echo "selected"; ?>>Emergency only</option>
-        <option value="normal"    <?php if ($type == 'normal')    echo "selected"; ?>>Non-emergency only</option>
-      </select>
-
-      <select name="status">
-        <option value="">All Status</option>
-        <?php
-        $statuses = ["pending" => "Pending", "in_progress" => "In Progress"];
-        foreach ($statuses as $value => $label) {
-            $sel = ($status == $value) ? "selected" : "";
-            echo "<option value=\"$value\" $sel>$label</option>";
-        }
-        ?>
-      </select>
-
-      <button type="submit" class="btn">Search</button>
+      <input type="hidden" name="type" value="<?php echo htmlspecialchars($type); ?>">
+      <input type="hidden" name="status" value="<?php echo htmlspecialchars($status); ?>">
+      <label style="font-size:13px; color:#4a5568;">Date</label>
+      <input type="date" name="date" value="<?php echo htmlspecialchars($date); ?>" onchange="this.form.submit()">
       <a href="staff_dashboard.php" class="btn btn-light">Reset</a>
     </form>
+
+    <div class="opt-row" style="margin-bottom:8px;">
+      <?php foreach (['' => 'All reports', 'emergency' => 'Emergency only', 'normal' => 'Non-emergency only'] as $value => $label): ?>
+        <a href="<?php echo st_link('staff_dashboard.php', ['type' => $value]); ?>" class="btn <?php if ($type !== (string)$value) echo 'btn-light'; ?>"><?php echo $label; ?></a>
+      <?php endforeach; ?>
+    </div>
+    <div class="opt-row" style="margin-bottom:12px;">
+      <?php foreach (['' => 'All status', 'pending' => 'Pending', 'in_progress' => 'In Progress'] as $value => $label): ?>
+        <a href="<?php echo st_link('staff_dashboard.php', ['status' => $value]); ?>" class="btn <?php if ($status !== (string)$value) echo 'btn-light'; ?>"><?php echo $label; ?></a>
+      <?php endforeach; ?>
+    </div>
 
     <div class="table-responsive">
       <table class="reports-table">
         <thead>
           <tr>
-            <th>Ref no.</th><th>Type</th><th>Location</th><th>Reporter</th>
+            <th>#</th><th>Ref no.</th><th>Type</th><th>Location</th><th>Reporter</th>
             <th>Priority</th><th>Status</th><th>Date</th><th>Open for</th><th>Action</th>
           </tr>
         </thead>
         <tbody>
         <?php if ($result->num_rows == 0): ?>
-          <tr><td colspan="9" style="text-align:center; color:#718096; padding:30px;">No reports found.</td></tr>
+          <tr><td colspan="10" style="text-align:center; color:#718096; padding:30px;">No reports found.</td></tr>
         <?php endif; ?>
 
-        <?php while ($row = $result->fetch_assoc()): ?>
+        <?php $queue = 0; while ($row = $result->fetch_assoc()): $queue++; ?>
           <?php
             $row_priority = trim((string)($row['priority'] ?? ''));
-            if ($row_priority === '') $row_priority = 'Minor';
-            $emergency_row = ((int)($row['is_emergency'] ?? 0) === 1 || strpos((string)($row['description'] ?? ''), 'EMERGENCY') !== false);
+            if ($row_priority === '') $row_priority = ((int)($row['is_emergency'] ?? 0) === 1) ? 'Urgent' : 'Low';
+            $emergency_row = st_is_emergency($row);
           ?>
           <tr>
-            <td>REF-<?php echo str_pad($row['incident_id'], 4, "0", STR_PAD_LEFT); ?></td>
+            <td><b><?php echo $queue; ?></b></td>
+            <td><?php echo ref_code($conn, $row['incident_id']); ?></td>
             <td>
               <?php echo htmlspecialchars($row['category']); ?>
               <?php if ($emergency_row): ?><span class="emergency-badge">EMERGENCY</span><?php endif; ?>
             </td>
             <td><?php echo htmlspecialchars($row['location']); ?></td>
             <td><?php echo htmlspecialchars($row['full_name'] ?? 'Guest (no account)'); ?></td>
-            <td><span class="priority-badge" style="<?php echo priority_badge_style($row_priority); ?>"><?php echo htmlspecialchars($row_priority); ?></span></td>
+            <td><span class="priority-badge" style="<?php echo st_priority_style($row_priority); ?>"><?php echo htmlspecialchars($row_priority); ?></span></td>
             <td><span class="status-badge <?php echo badge($row['status']); ?>"><?php echo ucfirst(str_replace('_', ' ', $row['status'])); ?></span></td>
             <td><?php echo date('m/d/Y', strtotime($row['created_at'])); ?></td>
             <td><span class="wait-tag <?php if ($row['mins'] >= 1440) echo 'late'; ?>"><?php echo waiting_text($row['mins']); ?></span></td>

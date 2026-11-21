@@ -1,4 +1,3 @@
-
 .top-nav { height: 55px; }
 .sidebar { top: 50px; padding-top: 5px; }
 
@@ -10,25 +9,6 @@
 
 .staff-wrapper { max-width: 1100px; margin: 0 auto; }
 .stack { display: flex; flex-direction: column; gap: 15px; }
-
-.alert-emergency {
-  background: #c53030; 
-  color: white; 
-  padding: 14px 20px; 
-  border-radius: 8px;
-  margin-bottom: 20px; 
-  display: flex; 
-  justify-content: space-between;
-  align-items: center; gap: 10px; flex-wrap: wrap;
-}
-.alert-emergency a {
-  background: white; 
-  color: #c53030; 
-  padding: 8px 16px; 
-  border-radius: 6px;
-  text-decoration: none; 
-  font-weight: bold;
-}
 
 .stat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px; margin-bottom: 20px; }
 .stat-card { background: white; border: 1px solid #e2e8f0; border-radius: 8px; padding: 15px; text-align: center; }
@@ -88,3 +68,41 @@
 .image-modal-content { max-width: 90%; max-height: 90vh; border-radius: 8px; object-fit: contain; }
 .image-modal-close { position: absolute; top: 20px; right: 30px; color: #fff; font-size: 40px; font-weight: bold; cursor: pointer; }
 .image-modal-close:hover { color: #cbd5e0; }
+
+/* side pop-up notifications */
+.staff-toast-container {
+  position: fixed; bottom: 20px; right: 20px; z-index: 10000;
+  display: flex; flex-direction: column; justify-content: flex-end; gap: 10px;
+  width: 340px; max-width: calc(100% - 32px);
+}
+.staff-toast {
+  background: #16325c; color: #fff; border-radius: 8px; padding: 12px 14px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.22);
+  display: flex; justify-content: space-between; gap: 12px;
+  font-size: 13px; line-height: 1.45; animation: toastIn 0.35s ease;
+}
+.staff-toast.emergency { background: #c53030; }
+.staff-toast-actions { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.staff-toast-actions a {
+  background: #fff; color: #16325c; padding: 5px 12px; border-radius: 5px;
+  text-decoration: none; font-weight: bold; font-size: 12px;
+}
+.staff-toast.emergency .staff-toast-actions a { color: #c53030; }
+.staff-toast-actions button {
+  background: none; border: none; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; opacity: 0.85;
+}
+@keyframes toastIn { from { opacity: 0; transform: translateY(30px); } to { opacity: 1; transform: none; } }
+
+/* bars for the analytics page */
+.bar { background: #edf2f7; border-radius: 6px; height: 10px; min-width: 120px; }
+.bar-fill { background: #16325c; height: 100%; border-radius: 6px; }
+.bar-fill.red { background: #c53030; }
+.note-text { font-size: 12px; color: #718096; margin: 0 0 12px 0; }
+.info-box { background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; font-size: 13px; margin-bottom: 10px; }
+.appt-item { border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 12px; margin-bottom: 10px; font-size: 13px; }
+.appt-item .btn { padding: 5px 10px; font-size: 12px; margin: 6px 6px 0 0; }
+
+/* options shown as buttons (one click) instead of dropdowns */
+.opt-label { display: block; font-size: 13px; font-weight: 600; color: #4a5568; margin: 14px 0 6px; }
+.opt-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.opt-row .btn { padding: 7px 12px; font-size: 12px; }
