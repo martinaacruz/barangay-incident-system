@@ -1,11 +1,8 @@
 <?php
-// Shared functions. Include this in every page:
-//   require_once "db.php";
-//   require_once "functions.php";
-
 session_start();
+require_once "ref_helpers.php";
 
-// ---------- Login checks ----------
+// login
 function require_login() {
     if (!isset($_SESSION['user_id'])) {
         header("Location: login.php");
@@ -13,17 +10,13 @@ function require_login() {
     }
 }
 
-// Example: require_role("staff");
 function require_role($role) {
     require_login();
     if ($_SESSION['role'] != $role) {
         die("Access denied.");
     }
 }
-
-// ---------- Queries ----------
-
-// Resident submits a report
+//submits a report
 function add_incident($conn, $user_id, $category, $description, $location, $priority) {
     $ambulance = ($priority == "emergency") ? "requested" : "none";
 
@@ -45,7 +38,6 @@ function get_my_incidents($conn, $user_id) {
 }
 
 // Staff sees all reports, emergencies first
-// LEFT JOIN so reports from guests (user_id = NULL) are included
 function get_all_incidents($conn) {
     $sql = "SELECT incidents.*, users.full_name
             FROM incidents LEFT JOIN users ON incidents.user_id = users.user_id
@@ -53,7 +45,7 @@ function get_all_incidents($conn) {
     return $conn->query($sql)->fetch_all(MYSQLI_ASSOC);
 }
 
-// Staff updates the status
+//updates the status
 function update_status($conn, $incident_id, $new_status, $staff_id, $remarks) {
     $stmt = $conn->prepare("UPDATE incidents SET status = ? WHERE incident_id = ?");
     $stmt->bind_param("si", $new_status, $incident_id);
@@ -62,14 +54,13 @@ function update_status($conn, $incident_id, $new_status, $staff_id, $remarks) {
     add_log($conn, $incident_id, $staff_id, $new_status, $remarks);
 }
 
-// Staff updates the ambulance status
+// updates the ambulance status
 function update_ambulance($conn, $incident_id, $ambulance_status) {
     $stmt = $conn->prepare("UPDATE incidents SET ambulance_status = ? WHERE incident_id = ?");
     $stmt->bind_param("si", $ambulance_status, $incident_id);
     $stmt->execute();
 }
 
-// Saves a status change (used for the resident's progress tracker)
 function add_log($conn, $incident_id, $user_id, $status, $remarks) {
     $stmt = $conn->prepare("INSERT INTO status_logs (incident_id, changed_by, new_status, remarks) VALUES (?, ?, ?, ?)");
     $stmt->bind_param("iiss", $incident_id, $user_id, $status, $remarks);
