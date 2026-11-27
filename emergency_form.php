@@ -91,195 +91,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <title>Minor Emergency Report - Barangay Malagasang 1-D</title>
   <link rel="stylesheet" href="resident_style.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
-  <style>
-    .success-modal-overlay {
-      display: <?php echo $submit_success ? 'flex' : 'none'; ?>;
-      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(0, 0, 0, 0.6); z-index: 9999;
-      justify-content: center; align-items: center;
-    }
-    .success-modal-box {
-      background: #ffffff; border-top: 6px solid #c53030;
-      width: 100%; max-width: 420px; padding: 30px; border-radius: 8px;
-      text-align: center; box-shadow: 0 10px 25px rgba(0,0,0,0.2);
-    }
-    .success-modal-box h2 { color: #c53030; font-size: 22px; margin-bottom: 10px; }
-    .success-modal-box p { color: #4a5568; font-size: 14px; margin-bottom: 20px; line-height: 1.5; }
-    .success-modal-btn {
-      background: #c53030; color: white; border: none;
-      padding: 10px 20px; border-radius: 6px; font-weight: bold;
-      font-size: 14px; cursor: pointer; text-decoration: none; display: inline-block;
-    }
-    .top-nav a.back-home { color: white; text-decoration: none; font-size: 14px; }
-    .emergency-box-card {
-      line-height: 1.5;
-    }
-    .emergency-subtitle {
-      font-size: 13px;
-      color: #718096;
-      margin-top: -4px;
-      margin-bottom: 18px;
-      line-height: 1.5;
-    }
-    .emergency-specify-box {
-      display: none;
-      margin-bottom: 20px;
-      padding: 16px;
-      background: #fffaf0;
-      border: 1px solid #fbd38d;
-      border-radius: 8px;
-    }
-    .emergency-specify-title {
-      font-size: 13px;
-      font-weight: bold;
-      color: #742a2a;
-      margin-bottom: 10px;
-    }
-    .emergency-sub-options {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .emergency-sub-chip {
-      display: inline-flex;
-      align-items: center;
-      background: #ffffff;
-      border: 1px solid #cbd5e0;
-      border-radius: 999px;
-      padding: 6px 14px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #2d3748;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .emergency-sub-chip:hover {
-      border-color: #c53030;
-    }
-    .emergency-sub-chip input[type="radio"] {
-      display: none;
-    }
-    .emergency-sub-chip.is-selected {
-      background: #c53030;
-      border-color: #9b2c2c;
-      color: #ffffff;
-    }
-    .emergency-warning-note {
-      margin-top: 10px;
-      padding: 10px 12px;
-      background: #fff5f5;
-      border-left: 4px solid #c53030;
-      border-radius: 4px;
-      font-size: 12px;
-      color: #742a2a;
-      line-height: 1.5;
-    }
-    .geo-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .btn-geo-emergency {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #c53030;
-      color: #ffffff;
-      border: none;
-      border-radius: 6px;
-      padding: 8px 14px;
-      font-size: 12px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    .btn-geo-emergency:hover {
-      background: #9b2c2c;
-    }
-    .geo-coords-text {
-      font-size: 12px;
-      color: #4a5568;
-      font-weight: 600;
-      font-variant-numeric: tabular-nums;
-    }
-    .geo-map-box {
-      width: 100%;
-      height: 230px;
-      border-radius: 8px;
-      border: 1px solid #cbd5e0;
-      margin-bottom: 8px;
-      z-index: 1;
-    }
-    .geo-hint {
-      font-size: 12px;
-      color: #718096;
-      margin-bottom: 16px;
-    }
-    .form-row {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 18px;
-      align-items: start;
-    }
-    @media (max-width: 768px) {
-      .form-row {
-        grid-template-columns: 1fr;
-      }
-    }
-    .form-row input[type="text"],
-    .form-row input[type="tel"],
-    .emergency-specify-box input[type="text"] {
-      width: 100%;
-      padding: 10px 12px;
-      border: 1px solid #cbd5e0;
-      border-radius: 6px;
-      font-size: 13px;
-      background: #ffffff;
-      box-sizing: border-box;
-      overflow-wrap: anywhere;
-    }
-    .input-invalid {
-      border-color: #c53030 !important;
-      background-color: #fff5f5 !important;
-    }
-    .field-error-msg {
-      display: none;
-      font-size: 12px;
-      font-weight: 600;
-      color: #c53030;
-      margin-top: 5px;
-      line-height: 1.4;
-    }
-    .severity-group {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      padding-top: 4px;
-    }
-    .severity-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 8px 14px;
-      border: 1px solid #cbd5e0;
-      border-radius: 6px;
-      background: #f7fafc;
-      font-size: 12px;
-      font-weight: bold;
-      color: #2d3748;
-      cursor: pointer;
-    }
-    .severity-chip input[type="radio"] {
-      margin: 0;
-    }
-  </style>
 </head>
 <body>
 
-  <div class="success-modal-overlay">
+  <div class="success-modal-overlay <?php echo $submit_success ? 'is-open' : ''; ?>">
     <div class="success-modal-box">
       <h2>Minor Emergency Sent!</h2>
       <p>Your minor emergency report has been sent successfully. Barangay responders have been notified.</p>
@@ -291,7 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
   </div>
 
-  <div class="top-nav" style="background-color: #c53030;">
+  <div class="top-nav top-nav-emergency">
     <div class="top-left">
       <?php if ($is_logged_in): ?>
         <button class="hamburger-btn" onclick="toggleSidebar()">☰</button>
@@ -318,10 +133,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <ul class="sidebar-menu">
         <li><a href="resident_dashboard.php">Dashboard</a></li>
         <li><a href="report_form.php">Report Incident</a></li>
+        <li><a href="schedule_visit.php">Schedule Visit</a></li>
         <li><a href="my_reports.php" class="active">My Reports</a></li>
-        <li><a href="announcements.php">Announcements</a></li>
-        <li><a href="profile.php">Profile</a></li>
-        <li><a href="help.php">Help / FAQ</a></li>
       </ul>
       <div class="sidebar-footer">
         <a href="logout.php" class="logout-link">Log out</a>
@@ -331,7 +144,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <main class="main-content" onclick="closeSidebarIfOpen()">
       <div class="emergency-page-wrapper">
-        <div class="emergency-box-card">
+        <div class="emergency-box-card emergency-box-spaced">
           <h1 class="emergency-title">Minor emergency report</h1>
           <p class="emergency-subtitle">For minor emergencies within barangay response capacity. Contact emergency hotlines directly for major incidents.</p>
 
@@ -341,7 +154,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
           <form action="" method="POST" id="emergencyReportForm">
 
-            <label class="field-label" style="margin-bottom: 10px;">What is happening?</label>
+            <label class="field-label emergency-field-label">What is happening?</label>
             <div class="emergency-pill-grid">
               <?php
                 $types = ['Fire', 'Medical', 'Accident', 'Crime', 'Flood', 'Other'];
@@ -354,7 +167,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div id="emergencySpecifyBox" class="emergency-specify-box">
               <div id="emergencySpecifyTitle" class="emergency-specify-title">Please specify:</div>
               <div id="emergencySubOptions" class="emergency-sub-options"></div>
-              <div id="emergencyOtherInputWrap" style="display: none;">
+              <div id="emergencyOtherInputWrap" class="is-hidden">
                 <input type="text" name="other_specify" id="other_specify_input" placeholder="Please specify what is happening...">
               </div>
               <div id="emergencyWarningNote" class="emergency-warning-note"></div>
@@ -371,21 +184,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <input type="hidden" name="latitude" id="emergencyLatitude" value="14.38350">
             <input type="hidden" name="longitude" id="emergencyLongitude" value="120.92780">
 
-            <div class="form-row">
+            <div class="form-row emergency-form-row">
               <div>
                 <label class="field-label">Where? (purok, street, landmark)</label>
                 <input type="text" name="location" id="emergencyLocationInput" placeholder="e.g. near the basketball court" required>
               </div>
               <div>
                 <label class="field-label">Inside Malagasang 1D?</label>
-                <div class="radio-group-inline" style="padding-top: 8px;">
+                <div class="radio-group-inline emergency-radio-pad">
                   <label><input type="radio" name="inside_malagasang" value="Yes" checked> Yes</label>
                   <label><input type="radio" name="inside_malagasang" value="No"> No</label>
                 </div>
               </div>
             </div>
 
-            <div class="form-row" style="margin-top: 16px;">
+            <div class="form-row emergency-form-row-spaced">
               <div>
                 <label class="field-label">Your mobile number</label>
                 <input type="tel" name="mobile" id="emergencyMobileInput" placeholder="e.g. 09289687169" required>
@@ -406,8 +219,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               </div>
             </div>
 
-            <div class="checkbox-container" style="margin: 20px 0; display: flex; align-items: center; gap: 10px; font-size: 13px;">
-              <input type="checkbox" name="confirm_emergency" value="1" required style="accent-color: #c53030; width: 16px; height: 16px; flex-shrink: 0;">
+            <div class="emergency-confirm-row">
+              <input type="checkbox" name="confirm_emergency" value="1" required class="emergency-confirm-checkbox">
               <span>This is a real minor emergency. I understand false reports can be blocked.</span>
             </div>
 

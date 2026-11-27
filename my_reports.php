@@ -10,15 +10,15 @@ $pending_reports = [];
 $in_progress_reports = [];
 $cancelled_reports = [];
 
-function my_reports_priority_badge_style($priority) {
+function my_reports_priority_badge_class($priority) {
     $p = strtolower(trim((string)$priority));
     if ($p === 'critical') {
-        return "background:#fed7d7; color:#9b2c2c;";
+        return "priority-critical";
     }
     if ($p === 'urgent') {
-        return "background:#feebc8; color:#9c4221;";
+        return "priority-urgent";
     }
-    return "background:#edf2f7; color:#2d3748;";
+    return "priority-minor";
 }
 
 function format_my_reports_location_html(string $raw_location): string {
@@ -79,7 +79,7 @@ if ($stmt) {
 
 function render_report_rows(array $rows, string $empty_message): void {
     if (empty($rows)) {
-        echo '<tr class="empty-status-row"><td colspan="7" style="text-align: center; color: #718096; padding: 24px;">' . htmlspecialchars($empty_message) . '</td></tr>';
+        echo '<tr class="empty-status-row"><td colspan="7" class="my-reports-empty-cell">' . htmlspecialchars($empty_message) . '</td></tr>';
         return;
     }
 
@@ -90,7 +90,7 @@ function render_report_rows(array $rows, string $empty_message): void {
         $date_str = date('m/d/Y', strtotime($row['created_at']));
         $location_html = format_my_reports_location_html((string)($row['location'] ?? ''));
         $priority_display = htmlspecialchars($row['priority_display']);
-        $priority_style = my_reports_priority_badge_style($row['priority_display']);
+        $priority_class = my_reports_priority_badge_class($row['priority_display']);
         $badge_class = htmlspecialchars($row['badge_class']);
         $display_status = htmlspecialchars($row['display_status']);
         $filter_val = htmlspecialchars($row['filter_val']);
@@ -104,7 +104,7 @@ function render_report_rows(array $rows, string $empty_message): void {
         echo '</div></td>';
         echo '  <td class="col-date"><span class="date-text">' . $date_str . '</span></td>';
         echo '  <td class="col-loc">' . $location_html . '</td>';
-        echo '  <td class="col-prio"><span class="priority-badge" style="' . $priority_style . '">' . $priority_display . '</span></td>';
+        echo '  <td class="col-prio"><span class="priority-badge ' . $priority_class . '">' . $priority_display . '</span></td>';
         echo '  <td class="col-status"><span class="status-badge ' . $badge_class . '">' . $display_status . '</span></td>';
         echo '  <td class="col-action"><a href="view_report.php?id=' . $incident_id . '" class="btn-view-report">View</a></td>';
         echo '</tr>';
@@ -118,185 +118,6 @@ function render_report_rows(array $rows, string $empty_message): void {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>My Reports - Barangay Malagasang 1-D</title>
   <link rel="stylesheet" href="resident_style.css">
-  <style>
-    .emergency-badge {
-      background-color: #c53030;
-      color: #ffffff;
-      padding: 2px 6px;
-      font-size: 10px;
-      border-radius: 4px;
-      font-weight: 700;
-      letter-spacing: 0.3px;
-      display: inline-block;
-      vertical-align: middle;
-    }
-
-    .priority-badge {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 700;
-      padding: 4px 9px;
-      border-radius: 5px;
-      white-space: nowrap;
-    }
-
-    .status-sections-stack {
-      display: flex;
-      flex-direction: column;
-      gap: 24px;
-    }
-
-    .status-group-card {
-      background: #fcfbf7;
-      border: 1px solid #f0eee3;
-      border-radius: 10px;
-      padding: 18px 20px;
-    }
-
-    .status-group-header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      margin-bottom: 14px;
-      padding-bottom: 10px;
-      border-bottom: 1px solid #ece8d9;
-    }
-
-    .status-group-title {
-      margin: 0;
-      font-size: 17px;
-      color: #16325c;
-      font-weight: 700;
-    }
-
-    .status-count-pill {
-      font-size: 12px;
-      font-weight: 600;
-      padding: 3px 10px;
-      border-radius: 999px;
-      background: #eef2f7;
-      color: #16325c;
-    }
-
-    .reports-table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-      line-height: 1.5;
-    }
-
-    .reports-table th {
-      padding: 12px 14px;
-      text-align: left;
-      font-size: 12px;
-      font-weight: 700;
-      color: #4a5568;
-      background: #ffffff;
-      border-bottom: 1px solid #e2e8f0;
-      white-space: nowrap;
-    }
-
-    .reports-table td {
-      padding: 14px;
-      vertical-align: top;
-      border-bottom: 1px solid #edf2f7;
-      color: #1a202c;
-    }
-
-    .reports-table tbody tr:last-child td {
-      border-bottom: none;
-    }
-
-    .col-ref {
-      width: 92px;
-      white-space: nowrap;
-    }
-
-    .ref-code-text {
-      font-weight: 600;
-      color: #2d3748;
-      display: inline-block;
-      line-height: 1.35;
-    }
-
-    .col-type {
-      width: 155px;
-    }
-
-    .type-cell-wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: flex-start;
-      gap: 4px;
-    }
-
-    .type-name {
-      font-weight: 600;
-      color: #1a202c;
-    }
-
-    .col-date {
-      width: 118px;
-      white-space: nowrap;
-    }
-
-    .date-text {
-      color: #2d3748;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .col-loc {
-      min-width: 220px;
-      padding-right: 18px;
-    }
-
-    .loc-address {
-      display: block;
-      color: #1a202c;
-      overflow-wrap: anywhere;
-      word-break: break-word;
-    }
-
-    .loc-pin {
-      display: block;
-      font-size: 11px;
-      color: #718096;
-      margin-top: 3px;
-      font-variant-numeric: tabular-nums;
-    }
-
-    .col-prio {
-      width: 100px;
-      white-space: nowrap;
-    }
-
-    .col-status {
-      width: 112px;
-      white-space: nowrap;
-    }
-
-    .col-action {
-      width: 84px;
-      white-space: nowrap;
-      text-align: right;
-    }
-
-    .btn-view-report {
-      display: inline-block;
-      background: #16325c;
-      color: #ffffff;
-      padding: 6px 13px;
-      border-radius: 5px;
-      text-decoration: none;
-      font-size: 12px;
-      font-weight: 600;
-      transition: background 0.2s;
-    }
-
-    .btn-view-report:hover {
-      background: #1f447a;
-    }
-  </style>
 </head>
 <body>
 
@@ -317,10 +138,8 @@ function render_report_rows(array $rows, string $empty_message): void {
       <ul class="sidebar-menu">
         <li><a href="resident_dashboard.php">Dashboard</a></li>
         <li><a href="report_form.php">Report Incident</a></li>
+        <li><a href="schedule_visit.php">Schedule Visit</a></li>
         <li><a href="my_reports.php" class="active">My Reports</a></li>
-        <li><a href="announcements.php">Announcements</a></li>
-        <li><a href="profile.php">Profile</a></li>
-        <li><a href="help.php">Help / FAQ</a></li>
       </ul>
       <div class="sidebar-footer">
         <a href="logout.php" class="logout-link">Log out</a>
@@ -477,7 +296,7 @@ function render_report_rows(array $rows, string $empty_message): void {
           if (!noMatchRow) {
             noMatchRow = document.createElement('tr');
             noMatchRow.className = 'no-search-match';
-            noMatchRow.innerHTML = '<td colspan="7" style="text-align: center; color: #718096; padding: 20px;">No matching reports in this status.</td>';
+            noMatchRow.innerHTML = '<td colspan="7" class="my-reports-no-match-cell">No matching reports in this status.</td>';
             section.querySelector('tbody').appendChild(noMatchRow);
           }
           noMatchRow.style.display = "";

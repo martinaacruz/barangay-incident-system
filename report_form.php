@@ -58,6 +58,16 @@ function is_valid_contact_number_input(string $val): bool {
     return false;
 }
 
+$allowed_inline_slots = [
+    '8:00 AM - 9:00 AM',
+    '9:00 AM - 10:00 AM',
+    '10:00 AM - 11:00 AM',
+    '1:00 PM - 2:00 PM',
+    '2:00 PM - 3:00 PM',
+    '3:00 PM - 4:00 PM'
+];
+$allowed_inline_attendees = ['1 person', '2 people', '3+ people'];
+
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $category = trim($_POST['category'] ?? '');
     $specific_option = trim($_POST['specific_option'] ?? '');
@@ -100,6 +110,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $blotter_witnesses = trim($_POST['blotter_witnesses'] ?? '');
     $blotter_visit_plan = trim($_POST['blotter_visit_plan'] ?? '');
 
+    // Inline visit schedule fields from report form
+    $want_inline_visit = isset($_POST['include_visit_schedule']) && $_POST['include_visit_schedule'] === '1';
+    $inline_visit_date = trim($_POST['inline_visit_date'] ?? '');
+    $inline_time_slot = trim($_POST['inline_time_slot'] ?? '');
+    $inline_attendees_count = trim($_POST['inline_attendees_count'] ?? '1 person');
+    $inline_visit_reason = trim($_POST['inline_visit_reason'] ?? '');
+    $inline_contact_number = trim($_POST['inline_contact_number'] ?? '');
+
+    if (!in_array($inline_attendees_count, $allowed_inline_attendees, true)) {
+        $inline_attendees_count = '1 person';
+    }
+
     if ($category === 'Blotter') {
         if ($blotter_complainant_name === '' || !is_valid_person_name_input($blotter_complainant_name, false)) {
             $error_msg = "Please enter a valid complainant name (letters only, no numbers).";
@@ -111,6 +133,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $error_msg = "Please enter a valid name or description for the person to blotter (no numbers).";
         } elseif (!is_valid_person_name_input($blotter_witnesses, true)) {
             $error_msg = "Please enter a valid witness name (letters only, no numbers).";
+        }
+    }
+
+    $effective_visit_contact = ($blotter_contact_number !== '') ? $blotter_contact_number : $inline_contact_number;
+    if ($error_msg === '' && $want_inline_visit) {
+        if ($inline_visit_date === '' || $inline_visit_date < date('Y-m-d')) {
+            $error_msg = "Please select today or a future date for your visit schedule.";
+        } elseif (!in_array($inline_time_slot, $allowed_inline_slots, true)) {
+            $error_msg = "Please select a valid scheduled time slot.";
+        } elseif (!is_valid_contact_number_input($effective_visit_contact)) {
+            $error_msg = "Please enter a valid 11-digit contact number for your visit schedule (e.g. 09289687169).";
         }
     }
 
@@ -165,7 +198,53 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($stmt) {
                 $stmt->bind_param("issssssis", $user_id, $category, $final_description, $priority, $date_time, $location, $inside_malagasang, $is_emergency, $photo);
                 if ($stmt->execute()) {
-                    $success_msg = "Incident report submitted successfully!";
+                    $new_incident_id = (int)$conn->insert_id;
+                    $visit_saved = false;
+                    $visit_save_warning = "";
+
+                    if ($want_inline_visit && $new_incident_id > 0) {
+                        $visitor_val = ($blotter_complainant_name !== '')
+                            ? $blotter_complainant_name
+                            : ($complainant_default_name !== '' ? $complainant_default_name : 'Resident');
+                        $visit_type_val = ($category === 'Blotter')
+                            ? 'Blotter Mediation / Conciliation'
+                            : 'Incident Follow-up';
+                        $respondent_val = ($category === 'Blotter' && $blotter_respondent !== '')
+                            ? $blotter_respondent
+                            : null;
+                        $notes_val = ($inline_visit_reason !== '') ? $inline_visit_reason : null;
+
+                        $v_ins = $conn->prepare(
+                            "INSERT INTO visit_schedules (user_id, incident_id, visitor_name, contact_number, purok_address, visit_type, respondent_name, attendees_count, visit_date, time_slot, notes, status)
+                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')"
+                        );
+                        if ($v_ins) {
+                            $v_ins->bind_param(
+                                "iisssssssss",
+                                $user_id,
+                                $new_incident_id,
+                                $visitor_val,
+                                $effective_visit_contact,
+                                $location,
+                                $visit_type_val,
+                                $respondent_val,
+                                $inline_attendees_count,
+                                $inline_visit_date,
+                                $inline_time_slot,
+                                $notes_val
+                            );
+                            if ($v_ins->execute()) {
+                                $visit_saved = true;
+                            } else {
+                                $visit_save_warning = " Report was saved, but the visit schedule could not be recorded: " . $conn->error;
+                            }
+                            $v_ins->close();
+                        }
+                    }
+
+                    $success_msg = $visit_saved
+                        ? "Incident report and barangay visit schedule submitted successfully!"
+                        : ("Incident report submitted successfully!" . $visit_save_warning);
                 } else {
                     $error_msg = "Database error: " . $conn->error;
                 }
@@ -185,299 +264,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <title>Report Incident - Barangay Malagasang 1-D</title>
   <link rel="stylesheet" href="resident_style.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
-  <style>
-    .report-main-container {
-      background-color: #fcfbf7;
-      border: 1px solid #f0eee3;
-      border-radius: 10px;
-      padding: 30px;
-      box-shadow: 0 2px 4px rgba(0,0,0,0.02);
-      max-width: 950px;
-      margin: 0 auto;
-    }
-    .form-section-card {
-      background-color: #ffffff;
-      border: 1px solid #e2e8f0;
-      border-radius: 8px;
-      padding: 20px;
-      margin-bottom: 20px;
-      box-shadow: 0 1px 3px rgba(0,0,0,0.03);
-    }
-    .form-section-title {
-      font-size: 15px;
-      font-weight: bold;
-      color: #16325c;
-      margin-bottom: 12px;
-    }
-    .category-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
-      gap: 10px;
-    }
-    .category-option-item {
-      position: relative;
-    }
-    .category-radio {
-      position: absolute;
-      opacity: 0;
-      width: 0;
-      height: 0;
-      pointer-events: none;
-    }
-    .category-btn-label {
-      display: block;
-      border: 1px solid #cbd5e0;
-      border-radius: 6px;
-      padding: 11px 10px;
-      text-align: center;
-      font-size: 13px;
-      font-weight: bold;
-      color: #4a5568;
-      cursor: pointer;
-      background: #f7fafc;
-      transition: all 0.2s;
-    }
-    .category-btn-label:hover {
-      border-color: #94a3b8;
-    }
-    .category-radio:checked + .category-btn-label {
-      background: #16325c;
-      color: #ffffff;
-      border-color: #16325c;
-    }
-    .blotter-btn-label {
-      background: #fff5f5;
-      border-color: #e53e3e;
-      color: #9b2c2c;
-    }
-    .blotter-btn-label:hover {
-      background: #fed7d7;
-      border-color: #c53030;
-    }
-    .category-radio:checked + .blotter-btn-label {
-      background: #c53030;
-      color: #ffffff;
-      border-color: #9b2c2c;
-    }
-    .specify-popup-box {
-      display: none;
-      margin-top: 14px;
-      padding: 14px;
-      background: #f8fafc;
-      border: 1px solid #cbd5e0;
-      border-radius: 8px;
-    }
-    .specify-popup-title {
-      font-size: 13px;
-      font-weight: bold;
-      color: #16325c;
-      margin-bottom: 10px;
-    }
-    .sub-options-grid {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 10px;
-    }
-    .sub-option-chip {
-      display: inline-flex;
-      align-items: center;
-      background: #ffffff;
-      border: 1px solid #cbd5e0;
-      border-radius: 999px;
-      padding: 6px 14px;
-      font-size: 12px;
-      font-weight: 600;
-      color: #2d3748;
-      cursor: pointer;
-      transition: all 0.15s ease;
-    }
-    .sub-option-chip:hover {
-      border-color: #16325c;
-    }
-    .sub-option-chip input[type="radio"] {
-      display: none;
-    }
-    .sub-option-chip.is-selected {
-      background: #16325c;
-      border-color: #16325c;
-      color: #ffffff;
-    }
-    .blotter-extra-box {
-      display: none;
-      margin-top: 14px;
-      padding: 16px;
-      background: #fff5f5;
-      border: 1px solid #feb2b2;
-      border-radius: 8px;
-    }
-    .blotter-extra-title {
-      font-size: 13px;
-      font-weight: 700;
-      color: #9b2c2c;
-      margin-bottom: 12px;
-    }
-    .blotter-sub-heading {
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.4px;
-      color: #742a2a;
-      margin: 4px 0 8px 0;
-      grid-column: 1 / -1;
-    }
-    .blotter-divider {
-      grid-column: 1 / -1;
-      border: none;
-      border-top: 1px solid #fed7d7;
-      margin: 6px 0;
-    }
-    .blotter-fields-grid {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 14px 18px;
-      align-items: start;
-    }
-    @media (max-width: 768px) {
-      .blotter-fields-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-    .field-error-msg {
-      display: none;
-      font-size: 12px;
-      font-weight: 600;
-      color: #c53030;
-      margin-top: 5px;
-    }
-    .form-control.input-invalid {
-      border-color: #c53030;
-      background-color: #fff5f5;
-    }
-    .form-row {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 20px;
-      margin-bottom: 15px;
-    }
-    .details-aligned-row {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 16px;
-      align-items: start;
-    }
-    @media (max-width: 900px) {
-      .details-aligned-row {
-        grid-template-columns: 1fr;
-      }
-    }
-    @media (max-width: 768px) {
-      .form-row {
-        grid-template-columns: 1fr;
-      }
-    }
-    .form-group {
-      margin-bottom: 15px;
-    }
-    .form-group label {
-      display: block;
-      font-size: 13px;
-      font-weight: bold;
-      color: #2d3748;
-      margin-bottom: 6px;
-    }
-    .form-control {
-      width: 100%;
-      padding: 10px;
-      border: 1px solid #cbd5e0;
-      border-radius: 6px;
-      font-size: 13px;
-      background: #fff;
-    }
-    .field-subnote {
-      font-size: 11px;
-      color: #718096;
-      margin-top: 4px;
-    }
-    .priority-options-group {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-      margin-top: 4px;
-    }
-    .priority-pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 8px 12px;
-      border: 1px solid #cbd5e0;
-      border-radius: 6px;
-      background: #f7fafc;
-      font-size: 12px;
-      font-weight: bold;
-      color: #2d3748;
-      cursor: pointer;
-    }
-    .priority-pill input[type="radio"] {
-      margin: 0;
-    }
-    .geo-toolbar {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
-    }
-    .btn-geo-locate {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      background: #16325c;
-      color: #ffffff;
-      border: none;
-      border-radius: 6px;
-      padding: 8px 14px;
-      font-size: 12px;
-      font-weight: bold;
-      cursor: pointer;
-    }
-    .btn-geo-locate:hover {
-      background: #1f447a;
-    }
-    .geo-coords-text {
-      font-size: 12px;
-      color: #4a5568;
-      font-weight: 600;
-    }
-    .geo-map-box {
-      width: 100%;
-      height: 250px;
-      border-radius: 8px;
-      border: 1px solid #cbd5e0;
-      margin-bottom: 8px;
-      z-index: 1;
-    }
-    .geo-hint {
-      font-size: 12px;
-      color: #718096;
-      margin-bottom: 14px;
-    }
-    .emergency-redirect-banner {
-      margin-top: 14px;
-      padding: 12px 14px;
-      background: #fff5f5;
-      border: 1px solid #feb2b2;
-      border-radius: 6px;
-      font-size: 13px;
-      color: #742a2a;
-    }
-    .emergency-redirect-link {
-      color: #c53030;
-      font-weight: bold;
-      text-decoration: underline;
-    }
-  </style>
 </head>
 <body>
 
@@ -498,10 +284,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <ul class="sidebar-menu">
         <li><a href="resident_dashboard.php">Dashboard</a></li>
         <li><a href="report_form.php" class="active">Report Incident</a></li>
+        <li><a href="schedule_visit.php">Schedule Visit</a></li>
         <li><a href="my_reports.php">My Reports</a></li>
-        <li><a href="announcements.php">Announcements</a></li>
-        <li><a href="profile.php">Profile</a></li>
-        <li><a href="help.php">Help / FAQ</a></li>
       </ul>
       <div class="sidebar-footer">
         <a href="logout.php" class="logout-link">Log out</a>
@@ -509,29 +293,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </aside>
 
     <main class="main-content" onclick="closeSidebarIfOpen()">
-      <div class="form-page-wrapper" style="max-width: 1050px; margin: 0 auto;">
-        
+      <div class="form-page-wrapper report-form-wrapper">
+
         <div class="report-main-container">
-          
-          <div class="content-header" style="margin-bottom: 20px;">
-            <h1 style="font-size: 24px; color: #16325c; margin-bottom: 4px;">Report an Incident</h1>
-            <p style="font-size: 13px; color: #718096; margin: 0;">Barangay incidents and blotter entries. Step 1-Type • Step 2-Details • Step 3-Location • Step 4-Review.</p>
+
+          <div class="content-header report-form-header">
+            <h1>Report an Incident</h1>
+            <p>Barangay incidents and blotter entries. Step 1-Type • Step 2-Details • Step 3-Location • Step 4-Review.</p>
           </div>
 
           <?php if (!empty($success_msg)): ?>
-            <div style="background: #c6f6d5; color: #22543d; padding: 12px; border-radius: 6px; margin-bottom: 20px; font-weight: bold; font-size: 13px;">
-              <?php echo htmlspecialchars($success_msg); ?> <a href="my_reports.php" style="color: #2b6cb0; text-decoration: underline;">View My Reports</a>
+            <div class="alert-banner-success">
+              <?php echo htmlspecialchars($success_msg); ?> <a href="my_reports.php" class="alert-link-blue">View My Reports</a>
             </div>
           <?php endif; ?>
 
           <?php if (!empty($error_msg)): ?>
-            <div style="background: #fed7d7; color: #742a2a; padding: 12px; border-radius: 6px; margin-bottom: 20px; font-weight: bold; font-size: 13px;">
+            <div class="alert-banner-error">
               <?php echo htmlspecialchars($error_msg); ?>
             </div>
           <?php endif; ?>
 
           <form method="POST" enctype="multipart/form-data" id="incidentReportForm">
-            
+
             <div class="form-section-card">
               <div class="form-section-title">1. What happened?</div>
               <div class="category-grid">
@@ -572,7 +356,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
               <div id="specifyPopupBox" class="specify-popup-box">
                 <div id="specifyPopupTitle" class="specify-popup-title">Please specify:</div>
                 <div id="subOptionsContainer" class="sub-options-grid"></div>
-                <div id="customSpecifyWrapper" style="display: none;">
+                <div id="customSpecifyWrapper" class="is-hidden">
                   <input type="text" id="specificOtherInput" name="specific_other" class="form-control" placeholder="Please specify what happened...">
                 </div>
               </div>
@@ -582,24 +366,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="blotter-fields-grid">
                   <div class="blotter-sub-heading">Complainant Information (You)</div>
 
-                  <div class="form-group" style="margin-bottom: 0;">
+                  <div class="form-group no-margin-bottom">
                     <label>Complainant full name</label>
                     <input type="text" id="blotterComplainantNameInput" name="blotter_complainant_name" class="form-control" value="<?php echo htmlspecialchars($complainant_default_name); ?>" placeholder="Your full name">
                     <div id="errComplainantName" class="field-error-msg">You should input a valid name (letters only, no numbers).</div>
                   </div>
 
-                  <div class="form-group" style="margin-bottom: 0;">
+                  <div class="form-group no-margin-bottom">
                     <label>Email address</label>
                     <input type="email" id="blotterEmailInput" name="blotter_email" class="form-control" value="<?php echo htmlspecialchars($complainant_default_email); ?>" placeholder="name@example.com">
                   </div>
 
-                  <div class="form-group" style="margin-bottom: 0;">
+                  <div class="form-group no-margin-bottom">
                     <label>Contact number</label>
                     <input type="text" id="blotterContactNumberInput" name="blotter_contact_number" class="form-control" placeholder="e.g. 09289687169">
                     <div id="errContactNumber" class="field-error-msg">You should input a valid 11-digit contact number (numbers only, no letters).</div>
                   </div>
 
-                  <div class="form-group" style="margin-bottom: 0;">
+                  <div class="form-group no-margin-bottom">
                     <label>How should barangay staff contact you?</label>
                     <select id="blotterMessageMethodSelect" name="blotter_message_method" class="form-control">
                       <option value="">Select preferred way to contact</option>
@@ -613,19 +397,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                   <hr class="blotter-divider">
                   <div class="blotter-sub-heading">Person to Blotter &amp; Witnesses</div>
 
-                  <div class="form-group" style="margin-bottom: 0;">
+                  <div class="form-group no-margin-bottom">
                     <label>Person to blotter (name, alias, or description)</label>
                     <input type="text" id="blotterRespondentInput" name="blotter_respondent" class="form-control" placeholder="e.g. Juan Dela Cruz / male in blue shirt">
                     <div id="errRespondentName" class="field-error-msg">You should input a valid name (letters only, no numbers).</div>
                   </div>
 
-                  <div class="form-group" style="margin-bottom: 0;">
+                  <div class="form-group no-margin-bottom">
                     <label>Witnesses (optional)</label>
                     <input type="text" id="blotterWitnessesInput" name="blotter_witnesses" class="form-control" placeholder="Names if any">
                     <div id="errWitnessesName" class="field-error-msg">You should input a valid name (letters only, no numbers).</div>
                   </div>
 
-                  <div class="form-group" style="margin-bottom: 0; grid-column: 1 / -1;">
+                  <div class="form-group no-margin-bottom grid-span-full">
                     <label>Do you plan to visit the barangay hall for mediation or follow-up?</label>
                     <select id="blotterVisitPlanSelect" name="blotter_visit_plan" class="form-control">
                       <option value="">Not sure yet</option>
@@ -639,23 +423,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             <div class="form-section-card">
               <div class="form-section-title">2. Details</div>
-              
+
               <div class="form-group">
                 <label>Describe what happened</label>
                 <textarea name="description" rows="4" class="form-control" placeholder="Type here, or tap the microphone to speak..." required></textarea>
               </div>
 
               <div class="details-aligned-row">
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group no-margin-bottom">
                   <label>Date and time the incident happened</label>
                   <input type="datetime-local" name="date_time" class="form-control" value="<?php echo date('Y-m-d\TH:i'); ?>" required>
                   <div class="field-subnote">Change if it happened days, weeks, or months ago.</div>
                 </div>
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group no-margin-bottom">
                   <label>Photo or video (optional)</label>
-                  <input type="file" name="photo" class="form-control" style="padding: 7px;">
+                  <input type="file" name="photo" class="form-control file-input-compact">
                 </div>
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group no-margin-bottom">
                   <label>Severity level</label>
                   <div class="priority-options-group">
                     <label class="priority-pill">
@@ -689,29 +473,83 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
               <input type="hidden" name="latitude" id="reportLatitude" value="14.38350">
               <input type="hidden" name="longitude" id="reportLongitude" value="120.92780">
-              
+
               <div class="form-row">
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group no-margin-bottom">
                   <label>Purok / Street / Landmark</label>
                   <input type="text" name="location" id="reportLocationInput" class="form-control" placeholder="e.g. near the chapel" required>
                 </div>
-                <div class="form-group" style="margin-bottom: 0;">
+                <div class="form-group no-margin-bottom">
                   <label>Did this happen inside Barangay 1-D?</label>
-                  <div style="display: flex; gap: 20px; margin-top: 10px; font-size: 13px; font-weight: bold;">
-                    <label style="cursor: pointer;"><input type="radio" name="inside_malagasang" value="Yes" checked> Yes</label>
-                    <label style="cursor: pointer;"><input type="radio" name="inside_malagasang" value="No"> No</label>
+                  <div class="radio-group-bold-spaced">
+                    <label class="cursor-pointer"><input type="radio" name="inside_malagasang" value="Yes" checked> Yes</label>
+                    <label class="cursor-pointer"><input type="radio" name="inside_malagasang" value="No"> No</label>
                   </div>
                 </div>
               </div>
 
-              <div class="emergency-redirect-banner">
-                If you want to report this as an emergency, <a href="emergency_form.php" class="emergency-redirect-link">click here</a>.
+              <input type="hidden" name="include_visit_schedule" id="includeVisitScheduleInput" value="0">
+
+              <div class="action-prompt-row">
+                <div class="emergency-prompt-box">
+                  If you want to report this as an emergency, <a href="emergency_form.php" class="emergency-prompt-link">click here</a>.
+                </div>
+
+                <div class="visit-prompt-box">
+                  If you want to schedule a visit, <button type="button" id="toggleInlineVisitBtn" class="visit-prompt-link" onclick="toggleInlineVisitBox()">click here</button>.
+                </div>
+              </div>
+
+              <div id="inlineVisitScheduleBox" class="inline-visit-box is-hidden">
+                <div class="inline-visit-header">
+                  <div>
+                    <div class="inline-visit-title">Schedule a Barangay Visit for This Report</div>
+                    <div class="inline-visit-subtitle">Optional: set your preferred date, time, and attendees. What happened stays in the incident description above.</div>
+                  </div>
+                  <button type="button" class="inline-visit-remove-btn" onclick="disableInlineVisitBox()">Remove</button>
+                </div>
+
+                <div class="schedule-grid-2">
+                  <div class="form-group">
+                    <label for="inlineVisitDateInput">Preferred date</label>
+                    <input type="date" id="inlineVisitDateInput" name="inline_visit_date" class="form-control" min="<?php echo date('Y-m-d'); ?>">
+                  </div>
+
+                  <div class="form-group">
+                    <label for="inlineTimeSlotSelect">Scheduled time slot</label>
+                    <select id="inlineTimeSlotSelect" name="inline_time_slot" class="form-control">
+                      <option value="">Select scheduled time slot</option>
+                      <?php foreach ($allowed_inline_slots as $slot): ?>
+                        <option value="<?php echo htmlspecialchars($slot); ?>"><?php echo htmlspecialchars($slot); ?></option>
+                      <?php endforeach; ?>
+                    </select>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="inlineAttendeesSelect">Number of attendees</label>
+                    <select id="inlineAttendeesSelect" name="inline_attendees_count" class="form-control">
+                      <option value="1 person" selected>1 person (Just me)</option>
+                      <option value="2 people">2 people</option>
+                      <option value="3+ people">3+ people</option>
+                    </select>
+                  </div>
+
+                  <div class="form-group">
+                    <label for="inlineVisitContactInput">Contact number (if not in Blotter Details)</label>
+                    <input type="text" id="inlineVisitContactInput" name="inline_contact_number" class="form-control" placeholder="e.g. 09289687169">
+                  </div>
+                </div>
+
+                <div class="form-group no-margin-bottom">
+                  <label for="inlineVisitReasonInput">Reason for schedule (optional)</label>
+                  <input type="text" id="inlineVisitReasonInput" name="inline_visit_reason" class="form-control" placeholder="e.g. Bring additional photos/proof, clarify details, or mediation follow-up">
+                </div>
               </div>
             </div>
 
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px;">
-              <a href="resident_dashboard.php" style="background: #e2e8f0; color: #2d3748; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 13px;">Cancel</a>
-              <button type="submit" style="background: #16325c; color: white; border: none; padding: 10px 25px; border-radius: 6px; font-weight: bold; font-size: 13px; cursor: pointer;">Review and submit</button>
+            <div class="report-form-footer-actions">
+              <a href="resident_dashboard.php" class="btn-form-cancel-light">Cancel</a>
+              <button type="submit" class="btn-form-submit-navy">Review and submit</button>
             </div>
 
           </form>
@@ -812,6 +650,47 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       if (sidebar.classList.contains('open')) {
         sidebar.classList.remove('open');
       }
+    }
+
+    function toggleInlineVisitBox() {
+      const box = document.getElementById('inlineVisitScheduleBox');
+      const flag = document.getElementById('includeVisitScheduleInput');
+      const dateInput = document.getElementById('inlineVisitDateInput');
+      const slotSelect = document.getElementById('inlineTimeSlotSelect');
+      if (!box || !flag) return;
+
+      const isHidden = box.classList.contains('is-hidden');
+      if (isHidden) {
+        box.classList.remove('is-hidden');
+        flag.value = '1';
+        if (dateInput) dateInput.required = true;
+        if (slotSelect) slotSelect.required = true;
+      } else {
+        disableInlineVisitBox();
+      }
+    }
+
+    function disableInlineVisitBox() {
+      const box = document.getElementById('inlineVisitScheduleBox');
+      const flag = document.getElementById('includeVisitScheduleInput');
+      const dateInput = document.getElementById('inlineVisitDateInput');
+      const slotSelect = document.getElementById('inlineTimeSlotSelect');
+      const reasonInput = document.getElementById('inlineVisitReasonInput');
+      const contactInput = document.getElementById('inlineVisitContactInput');
+      if (!box || !flag) return;
+
+      box.classList.add('is-hidden');
+      flag.value = '0';
+      if (dateInput) {
+        dateInput.required = false;
+        dateInput.value = '';
+      }
+      if (slotSelect) {
+        slotSelect.required = false;
+        slotSelect.value = '';
+      }
+      if (reasonInput) reasonInput.value = '';
+      if (contactInput) contactInput.value = '';
     }
 
     function isBlotterSelected() {

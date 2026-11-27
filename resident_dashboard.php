@@ -12,15 +12,15 @@ if (!empty($_SESSION['resolved_login_toasts']) && is_array($_SESSION['resolved_l
 }
 unset($_SESSION['resolved_login_toasts']);
 
-function resident_priority_badge_style($priority) {
+function resident_priority_badge_class($priority) {
     $p = strtolower(trim((string)$priority));
     if ($p === 'critical') {
-        return "background:#fed7d7; color:#9b2c2c;";
+        return "priority-critical";
     }
     if ($p === 'urgent') {
-        return "background:#feebc8; color:#9c4221;";
+        return "priority-urgent";
     }
-    return "background:#edf2f7; color:#2d3748;";
+    return "priority-minor";
 }
 
 $reports = [];
@@ -42,90 +42,6 @@ if ($stmt) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Dashboard - Barangay Malagasang 1-D</title>
   <link rel="stylesheet" href="resident_style.css">
-  <style>
-    .emergency-badge {
-      background-color: #c53030;
-      color: white;
-      padding: 2px 6px;
-      font-size: 10px;
-      border-radius: 4px;
-      font-weight: bold;
-      margin-left: 6px;
-      display: inline-block;
-      vertical-align: middle;
-    }
-    .priority-badge {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: bold;
-      padding: 3px 8px;
-      border-radius: 4px;
-      white-space: nowrap;
-    }
-    .dashboard-custom-wrapper {
-      max-width: 1240px;
-      margin: 0 auto;
-      padding: 8px 30px 20px 30px;
-    }
-    .dashboard-actions-grid {
-      display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 15px;
-      margin-bottom: 20px;
-    }
-    @media (max-width: 768px) {
-      .dashboard-actions-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-    .dashboard-main-grid {
-      display: grid;
-      grid-template-columns: 2fr 1fr;
-      gap: 20px;
-    }
-    @media (max-width: 992px) {
-      .dashboard-main-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-    .resolved-toast-container {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      z-index: 9999;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-      max-width: 360px;
-      width: calc(100% - 32px);
-    }
-    .resolved-toast-card {
-      background-color: #198754;
-      color: #ffffff;
-      border-radius: 8px;
-      padding: 14px 16px;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-      font-size: 14px;
-      line-height: 1.45;
-    }
-    .resolved-toast-close {
-      background: transparent;
-      border: none;
-      color: #ffffff;
-      font-size: 18px;
-      line-height: 1;
-      cursor: pointer;
-      padding: 0 2px;
-      opacity: 0.9;
-    }
-    .resolved-toast-close:hover {
-      opacity: 1;
-    }
-  </style>
 </head>
 <body>
 
@@ -146,10 +62,8 @@ if ($stmt) {
       <ul class="sidebar-menu">
         <li><a href="resident_dashboard.php" class="active">Dashboard</a></li>
         <li><a href="report_form.php">Report Incident</a></li>
+        <li><a href="schedule_visit.php">Schedule Visit</a></li>
         <li><a href="my_reports.php">My Reports</a></li>
-        <li><a href="announcements.php">Announcements</a></li>
-        <li><a href="profile.php">Profile</a></li>
-        <li><a href="help.php">Help / FAQ</a></li>
       </ul>
       <div class="sidebar-footer">
         <a href="logout.php" class="logout-link">Log out</a>
@@ -158,37 +72,36 @@ if ($stmt) {
 
     <main class="main-content" onclick="closeSidebarIfOpen()">
       <div class="dashboard-custom-wrapper">
-        <div class="content-header" style="margin-bottom: 15px;">
-          <h1 style="margin-bottom: 4px;">Dashboard</h1>
-          <p style="margin: 0;">Welcome back! Monitor your reports and community updates here.</p>
+        <div class="content-header dashboard-header">
+          <h1>Dashboard</h1>
+          <p>Welcome back! Monitor your reports and community updates here.</p>
         </div>
 
         <div class="dashboard-actions-grid">
-          <a href="report_form.php" style="background: #16325c; color: white; padding: 14px 20px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">Report Incident</a>
-          <a href="emergency_form.php" style="background: #c53030; color: white; padding: 14px 20px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.1);">Emergency Report</a>
-          <a href="my_reports.php" style="background: #ffffff; color: #16325c; border: 1px solid #cbd5e0; padding: 14px 20px; border-radius: 6px; text-decoration: none; font-weight: bold; font-size: 14px; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,0.05);">View My Reports</a>
+          <a href="report_form.php" class="dash-quick-btn dash-quick-primary">Report Incident</a>
+          <a href="emergency_form.php" class="dash-quick-btn dash-quick-emergency">Emergency Report</a>
+          <a href="my_reports.php" class="dash-quick-btn dash-quick-outline">View My Reports</a>
         </div>
 
         <div class="dashboard-main-grid">
-          
-          <div class="card" style="margin-bottom: 0;">
-            <h3 style="margin-bottom: 15px; color: #16325c; font-size: 18px;">Recent Reports</h3>
+          <div class="card dashboard-card">
+            <h3 class="dashboard-card-title">Recent Reports</h3>
             <div class="table-responsive">
-              <table class="reports-table" style="width: 100%; border-collapse: collapse; text-align: left; font-size: 13px;">
+              <table class="reports-table dashboard-reports-table">
                 <thead>
-                  <tr style="border-bottom: 2px solid #e2e8f0; color: #4a5568;">
-                    <th style="padding: 10px;">Ref no.</th>
-                    <th style="padding: 10px;">Type</th>
-                    <th style="padding: 10px;">Date</th>
-                    <th style="padding: 10px;">Priority</th>
-                    <th style="padding: 10px;">Status</th>
-                    <th style="padding: 10px; text-align: center;">Action</th>
+                  <tr>
+                    <th>Ref no.</th>
+                    <th>Type</th>
+                    <th>Date</th>
+                    <th>Priority</th>
+                    <th>Status</th>
+                    <th class="text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   <?php if (!empty($reports)): ?>
                     <?php foreach ($reports as $row): ?>
-                      <?php 
+                      <?php
                         $status = strtolower(trim($row['status'] ?? 'pending'));
                         $badge_class = 'status-review';
                         $display_status = 'Pending';
@@ -208,29 +121,29 @@ if ($stmt) {
 
                         $is_emerg = (isset($row['is_emergency']) && (int)$row['is_emergency'] === 1) || (strpos((string)($row['description'] ?? ''), 'EMERGENCY') !== false);
                       ?>
-                      <tr style="border-bottom: 1px solid #e2e8f0;">
-                        <td style="padding: 10px; font-weight: bold;">REF-<?php echo str_pad($row['incident_id'], 4, '0', STR_PAD_LEFT); ?></td>
-                        <td style="padding: 10px;">
+                      <tr>
+                        <td class="font-bold">REF-<?php echo str_pad($row['incident_id'], 4, '0', STR_PAD_LEFT); ?></td>
+                        <td>
                           <?php echo htmlspecialchars($row['category']); ?>
                           <?php if ($is_emerg): ?>
                             <span class="emergency-badge">EMERGENCY</span>
                           <?php endif; ?>
                         </td>
-                        <td style="padding: 10px;"><?php echo date('m/d/Y', strtotime($row['created_at'])); ?></td>
-                        <td style="padding: 10px;">
-                          <span class="priority-badge" style="<?php echo resident_priority_badge_style($row_priority); ?>"><?php echo htmlspecialchars($row_priority); ?></span>
+                        <td><?php echo date('m/d/Y', strtotime($row['created_at'])); ?></td>
+                        <td>
+                          <span class="priority-badge <?php echo resident_priority_badge_class($row_priority); ?>"><?php echo htmlspecialchars($row_priority); ?></span>
                         </td>
-                        <td style="padding: 10px;">
-                          <span class="status-badge <?php echo $badge_class; ?>" style="font-size: 11px; padding: 3px 6px;"><?php echo $display_status; ?></span>
+                        <td>
+                          <span class="status-badge status-badge-sm <?php echo $badge_class; ?>"><?php echo $display_status; ?></span>
                         </td>
-                        <td style="padding: 10px; text-align: center;">
-                          <a href="view_report.php?id=<?php echo $row['incident_id']; ?>" style="background: #16325c; color: white; padding: 5px 12px; border-radius: 4px; text-decoration: none; font-size: 12px; font-weight: bold;">View</a>
+                        <td class="text-center">
+                          <a href="view_report.php?id=<?php echo $row['incident_id']; ?>" class="btn-table-view">View</a>
                         </td>
                       </tr>
                     <?php endforeach; ?>
                   <?php else: ?>
                     <tr>
-                      <td colspan="6" style="text-align: center; color: #718096; padding: 20px;">
+                      <td colspan="6" class="table-empty-cell">
                         No recent reports found.
                       </td>
                     </tr>
@@ -240,16 +153,15 @@ if ($stmt) {
             </div>
           </div>
 
-          <div class="card" style="margin-bottom: 0;">
-            <h3 style="margin-bottom: 15px; color: #16325c; font-size: 18px;">Announcements</h3>
-            <div style="display: flex; flex-direction: column; gap: 12px;">
-              <div style="background: #f7fafc; padding: 15px; border-radius: 6px; border-left: 4px solid #16325c;">
-                <strong style="font-size: 13px; color: #2d3748; display: block; margin-bottom: 4px;">Barangay announcement title</strong>
-                <p style="font-size: 12px; color: #718096; margin: 0;">Short announcement text will appear here.</p>
+          <div class="card dashboard-card">
+            <h3 class="dashboard-card-title">Announcements</h3>
+            <div class="dashboard-announcement-list">
+              <div class="dashboard-announcement-item">
+                <strong>Barangay announcement title</strong>
+                <p>Short announcement text will appear here.</p>
               </div>
             </div>
           </div>
-
         </div>
 
       </div>
