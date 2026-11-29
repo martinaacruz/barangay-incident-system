@@ -840,4 +840,3 @@ if (!$is_logged_in && !$show_guest_tracker && !empty($_SESSION['guest_emergency_
   <?php endif; ?>
 </body>
 </html>
-```[cite: 11, 14, 15]
