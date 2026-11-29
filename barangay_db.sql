@@ -3,7 +3,7 @@
 -- https://www.phpmyadmin.net/
 --
 -- Host: 127.0.0.1
--- Generation Time: Nov 21, 2026 at 01:11 PM
+-- Generation Time: Nov 29, 2026 at 02:17 PM
 -- Server version: 10.4.32-MariaDB
 -- PHP Version: 8.2.12
 
@@ -149,7 +149,9 @@ INSERT INTO `status_logs` (`log_id`, `incident_id`, `changed_by`, `new_status`, 
 (38, 5, 1, 'resolved', '', '2026-11-18 01:23:00'),
 (39, 12, 1, 'pending', 'di naman', '2026-11-18 01:32:34'),
 (40, 12, 1, 'pending', 'di nmn', '2026-11-18 01:33:38'),
-(41, 15, 1, 'pending', 'Meeting scheduled on November 21, 2026 at 10:49 PM. Reason: cfsvbs', '2026-11-20 14:50:08');
+(41, 15, 1, 'pending', 'Meeting scheduled on November 21, 2026 at 10:49 PM. Reason: cfsvbs', '2026-11-20 14:50:08'),
+(42, 15, 1, 'pending', 'Assigned to: ynah. ', '2026-11-21 12:18:46'),
+(43, 15, 1, 'pending', 'Assigned to: ynah. ', '2026-11-21 12:18:48');
 
 -- --------------------------------------------------------
 
@@ -176,6 +178,30 @@ INSERT INTO `users` (`user_id`, `full_name`, `email`, `password`, `role`, `creat
 (1, 'ynah', 'ynahcruz555@gmail.com', '$2y$10$puCW4CF4YCL12inFRwaGaOXF/QpYsI.N4x3KqMk75UtVeMsWr4kxi', 'staff', '2026-11-02 06:26:52', '', ''),
 (3, 'resi', 'resident@gmail.com', '$2y$10$UB0JkuI6KZv7nYkuSflz.OH95ENsBKCfSOunpUgQgrQ1ZF5.5j6xS', 'resident', '2026-11-02 14:28:03', '', ''),
 (4, 'test', 'test@gmail.com', '$2y$10$kOny1OKZSj2zdYv7V1KB4ORmAzc3B/UKJyqeRt6xUDUiPTZ1z.m2m', 'resident', '2026-11-08 16:11:28', '', '');
+
+-- --------------------------------------------------------
+
+--
+-- Table structure for table `visit_schedules`
+--
+
+CREATE TABLE `visit_schedules` (
+  `schedule_id` int(11) NOT NULL,
+  `user_id` int(11) NOT NULL,
+  `incident_id` int(11) DEFAULT NULL,
+  `visitor_name` varchar(150) NOT NULL,
+  `contact_number` varchar(30) NOT NULL,
+  `purok_address` varchar(255) NOT NULL,
+  `visit_type` varchar(100) NOT NULL,
+  `respondent_name` varchar(150) DEFAULT NULL,
+  `attendees_count` varchar(50) NOT NULL DEFAULT '1 person',
+  `visit_date` date NOT NULL,
+  `time_slot` varchar(50) NOT NULL,
+  `notes` text DEFAULT NULL,
+  `staff_remarks` text DEFAULT NULL,
+  `status` varchar(30) NOT NULL DEFAULT 'pending',
+  `created_at` timestamp NOT NULL DEFAULT current_timestamp()
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
 -- Indexes for dumped tables
@@ -211,6 +237,12 @@ ALTER TABLE `users`
   ADD UNIQUE KEY `email` (`email`);
 
 --
+-- Indexes for table `visit_schedules`
+--
+ALTER TABLE `visit_schedules`
+  ADD PRIMARY KEY (`schedule_id`);
+
+--
 -- AUTO_INCREMENT for dumped tables
 --
 
@@ -230,13 +262,19 @@ ALTER TABLE `incidents`
 -- AUTO_INCREMENT for table `status_logs`
 --
 ALTER TABLE `status_logs`
-  MODIFY `log_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=42;
+  MODIFY `log_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=44;
 
 --
 -- AUTO_INCREMENT for table `users`
 --
 ALTER TABLE `users`
   MODIFY `user_id` int(11) NOT NULL AUTO_INCREMENT, AUTO_INCREMENT=5;
+
+--
+-- AUTO_INCREMENT for table `visit_schedules`
+--
+ALTER TABLE `visit_schedules`
+  MODIFY `schedule_id` int(11) NOT NULL AUTO_INCREMENT;
 
 --
 -- Constraints for dumped tables
