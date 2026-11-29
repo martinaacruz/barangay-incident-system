@@ -26,6 +26,12 @@ body {
   cursor: pointer;
 }
 
+.table-responsive {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 /* Top Nav & Sidebar */
 .top-nav {
   display: flex;
@@ -2297,6 +2303,35 @@ select:focus {
 }
 
 @media (max-width: 600px) {
+  html,
+  body {
+    overflow-x: hidden;
+    max-width: 100%;
+  }
+
+  .dashboard-custom-wrapper {
+    padding: 8px 12px 20px 12px;
+  }
+
+  .card,
+  .status-group-card,
+  .schedule-card {
+    padding: 14px;
+  }
+
+  .dashboard-reports-table th,
+  .dashboard-reports-table td,
+  .reports-table th,
+  .reports-table td {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+
+  .col-loc {
+    min-width: 150px;
+    padding-right: 10px;
+  }
+
   .details-meta-grid {
     grid-template-columns: 1fr;
   }

@@ -286,10 +286,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['schedule_action'])) {
                 $time_slot,
                 $notes_val
             );
-            if ($ins_stmt->execute()) {
-                $success_msg = "Your barangay visit schedule has been submitted and is pending staff confirmation.";
-            } else {
-                $error_msg = "Database error: " . $conn->error;
+            try {
+                if ($ins_stmt->execute()) {
+                    $success_msg = "Your barangay visit schedule has been submitted and is pending staff confirmation.";
+                } else {
+                    $error_msg = "Database error: " . $ins_stmt->error;
+                }
+            } catch (mysqli_sql_exception $e) {
+                $error_msg = "Could not save schedule due to a database field limit (" . $e->getMessage() . ").";
             }
             $ins_stmt->close();
         } else {
