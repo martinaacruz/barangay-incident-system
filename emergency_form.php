@@ -7,9 +7,68 @@ if ($is_logged_in && $_SESSION['role'] !== 'resident') {
     die("Access denied.");
 }
 
-$user_id = $_SESSION['user_id'] ?? null;
+// Live status poller for active guest emergency tracker
+if (isset($_GET['guest_tracker_poll']) && $_GET['guest_tracker_poll'] === '1') {
+    header('Content-Type: application/json; charset=utf-8');
+    $guest_inc_id = isset($_SESSION['guest_emergency_id']) ? (int)$_SESSION['guest_emergency_id'] : 0;
+    if ($guest_inc_id <= 0) {
+        echo json_encode(['active' => false]);
+        exit;
+    }
+
+    $p_stmt = $conn->prepare("SELECT status, staff_remarks FROM incidents WHERE incident_id = ? LIMIT 1");
+    if ($p_stmt) {
+        $p_stmt->bind_param("i", $guest_inc_id);
+        $p_stmt->execute();
+        $p_row = $p_stmt->get_result()->fetch_assoc();
+        $p_stmt->close();
+
+        if ($p_row) {
+            $raw_st = strtolower(trim((string)($p_row['status'] ?? 'pending')));
+            $step = 1;
+            $label = 'Received';
+            if (in_array($raw_st, ['resolved', 'completed', 'arrived'], true)) {
+                $step = 3;
+                $label = 'Arrived';
+            } elseif (in_array($raw_st, ['in_progress', 'in progress', 'responding', 'dispatched', 'on_the_way', 'on the way'], true)) {
+                $step = 2;
+                $label = 'In Progress';
+            }
+            echo json_encode([
+                'active' => true,
+                'step' => $step,
+                'status_label' => $label,
+                'raw_status' => $raw_st,
+                'staff_remarks' => (string)($p_row['staff_remarks'] ?? '')
+            ]);
+            exit;
+        }
+    }
+    echo json_encode(['active' => false]);
+    exit;
+}
+
+// Clear guest emergency tracker when leaving or navigating away
+if (isset($_GET['clear_guest_tracker']) && $_GET['clear_guest_tracker'] === '1') {
+    unset($_SESSION['guest_emergency_id']);
+    if (isset($_GET['ajax']) && $_GET['ajax'] === '1') {
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['cleared' => true]);
+        exit;
+    }
+    header("Location: index.php");
+    exit;
+}
+
+$user_id = $is_logged_in ? (int)$_SESSION['user_id'] : null;
 $error_msg = "";
 $submit_success = false;
+$show_guest_tracker = false;
+$guest_incident_id = 0;
+$guest_ref_code = "";
+$guest_status_step = 1;
+$guest_status_label = "Received";
+$guest_staff_remarks = "";
 $allowed_priorities = ["Urgent", "Critical"];
 
 function is_valid_emergency_mobile(string $val): bool {
@@ -72,13 +131,51 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if ($stmt) {
             $stmt->bind_param("isssss", $user_id, $category, $description, $priority, $location, $inside_malagasang);
             if ($stmt->execute()) {
-                $submit_success = true;
+                $new_inc_id = (int)$conn->insert_id;
+                $stmt->close();
+
+                if (!$is_logged_in) {
+                    $_SESSION['guest_emergency_id'] = $new_inc_id;
+                    $guest_incident_id = $new_inc_id;
+                    $guest_ref_code = "REF-" . str_pad((string)$new_inc_id, 4, '0', STR_PAD_LEFT);
+                    $show_guest_tracker = true;
+                } else {
+                    $submit_success = true;
+                }
             } else {
                 $error_msg = "Error sending emergency report: " . $conn->error;
+                $stmt->close();
             }
-            $stmt->close();
         } else {
             $error_msg = "Database error: " . $conn->error;
+        }
+    }
+}
+
+// If guest refreshes while session tracker is active, load current row
+if (!$is_logged_in && !$show_guest_tracker && !empty($_SESSION['guest_emergency_id'])) {
+    $sess_id = (int)$_SESSION['guest_emergency_id'];
+    $g_stmt = $conn->prepare("SELECT incident_id, status, staff_remarks FROM incidents WHERE incident_id = ? LIMIT 1");
+    if ($g_stmt) {
+        $g_stmt->bind_param("i", $sess_id);
+        $g_stmt->execute();
+        $g_row = $g_stmt->get_result()->fetch_assoc();
+        $g_stmt->close();
+        if ($g_row) {
+            $guest_incident_id = (int)$g_row['incident_id'];
+            $guest_ref_code = "REF-" . str_pad((string)$guest_incident_id, 4, '0', STR_PAD_LEFT);
+            $guest_staff_remarks = (string)($g_row['staff_remarks'] ?? '');
+            $raw_st = strtolower(trim((string)($g_row['status'] ?? 'pending')));
+            if (in_array($raw_st, ['resolved', 'completed', 'arrived'], true)) {
+                $guest_status_step = 3;
+                $guest_status_label = 'Arrived';
+            } elseif (in_array($raw_st, ['in_progress', 'in progress', 'responding', 'dispatched', 'on_the_way', 'on the way'], true)) {
+                $guest_status_step = 2;
+                $guest_status_label = 'In Progress';
+            }
+            $show_guest_tracker = true;
+        } else {
+            unset($_SESSION['guest_emergency_id']);
         }
     }
 }
@@ -91,20 +188,152 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <title>Minor Emergency Report - Barangay Malagasang 1-D</title>
   <link rel="stylesheet" href="resident_style.css">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin=""/>
+  <style>
+    .guest-tracker-wrap {
+      max-width: 640px;
+      margin: 24px auto;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-top: 6px solid #c53030;
+      border-radius: 10px;
+      padding: 28px 24px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
+      text-align: center;
+    }
+    .guest-tracker-badge {
+      display: inline-block;
+      background: #fff5f5;
+      color: #c53030;
+      border: 1px solid #feb2b2;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 12px;
+    }
+    .guest-tracker-title {
+      color: #16325c;
+      font-size: 22px;
+      margin-bottom: 8px;
+    }
+    .guest-tracker-reassurance {
+      color: #2d3748;
+      font-size: 14px;
+      line-height: 1.55;
+      margin-bottom: 24px;
+    }
+    .guest-steps-track {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin: 20px 0 24px;
+      position: relative;
+    }
+    .guest-step-node {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+      position: relative;
+      z-index: 2;
+    }
+    .guest-step-circle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: #e2e8f0;
+      color: #4a5568;
+      font-weight: 700;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px solid #cbd5e0;
+      transition: all 0.25s ease;
+    }
+    .guest-step-node.is-done .guest-step-circle,
+    .guest-step-node.is-current .guest-step-circle {
+      background: #16325c;
+      color: #ffffff;
+      border-color: #16325c;
+    }
+    .guest-step-node.is-current .guest-step-circle {
+      box-shadow: 0 0 0 4px rgba(22, 50, 92, 0.16);
+    }
+    .guest-step-label {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: #718096;
+    }
+    .guest-step-node.is-done .guest-step-label,
+    .guest-step-node.is-current .guest-step-label {
+      color: #16325c;
+    }
+    .guest-step-line {
+      flex: 1;
+      height: 3px;
+      background: #cbd5e0;
+      margin-bottom: 22px;
+      transition: background 0.25s ease;
+    }
+    .guest-step-line.is-active {
+      background: #16325c;
+    }
+    .guest-tracker-remarks {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 13px;
+      color: #2d3748;
+      margin-bottom: 18px;
+      text-align: left;
+    }
+    .guest-tracker-notice {
+      background: #fffaf0;
+      border: 1px solid #fbd38d;
+      color: #742a2a;
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-size: 12px;
+      line-height: 1.5;
+      margin-bottom: 20px;
+    }
+    .guest-tracker-actions {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .guest-tracker-exit-btn {
+      background: #16325c;
+      color: #ffffff;
+      border: none;
+      padding: 10px 20px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      text-decoration: none;
+      display: inline-block;
+    }
+    .guest-tracker-exit-btn:hover {
+      background: #1f447a;
+    }
+  </style>
 </head>
 <body>
 
+  <?php if ($is_logged_in): ?>
   <div class="success-modal-overlay <?php echo $submit_success ? 'is-open' : ''; ?>">
     <div class="success-modal-box">
       <h2>Minor Emergency Sent!</h2>
       <p>Your minor emergency report has been sent successfully. Barangay responders have been notified.</p>
-      <?php if ($is_logged_in): ?>
-        <a href="my_reports.php" class="success-modal-btn">View My Reports</a>
-      <?php else: ?>
-        <a href="index.php" class="success-modal-btn">Back to Home</a>
-      <?php endif; ?>
+      <a href="my_reports.php" class="success-modal-btn">View My Reports</a>
     </div>
   </div>
+  <?php endif; ?>
 
   <div class="top-nav top-nav-emergency">
     <div class="top-left">
@@ -117,7 +346,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </div>
     <div class="top-right">
       <?php if (!$is_logged_in): ?>
-        <a href="index.php" class="back-home">&larr; Back to Home</a>
+        <a href="emergency_form.php?clear_guest_tracker=1" class="back-home">&larr; Back to Home</a>
       <?php endif; ?>
     </div>
   </div>
@@ -143,6 +372,44 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <?php endif; ?>
 
     <main class="main-content" onclick="closeSidebarIfOpen()">
+      <?php if (!$is_logged_in && $show_guest_tracker): ?>
+        <div class="guest-tracker-wrap" id="guestEmergencyTracker">
+          <div class="guest-tracker-badge">Guest Emergency Tracker &bull; <?php echo htmlspecialchars($guest_ref_code); ?></div>
+          <h1 class="guest-tracker-title">Report Submitted Successfully</h1>
+          <p class="guest-tracker-reassurance">
+            Don't worry—your minor emergency report has been received and <strong>Barangay Malagasang 1-D responders have been notified</strong> and are on it.
+          </p>
+
+          <div class="guest-steps-track" aria-label="Response progress">
+            <div class="guest-step-node <?php echo $guest_status_step >= 1 ? ($guest_status_step === 1 ? 'is-current' : 'is-done') : ''; ?>" data-step="1">
+              <div class="guest-step-circle">1</div>
+              <div class="guest-step-label">Received</div>
+            </div>
+            <div class="guest-step-line <?php echo $guest_status_step >= 2 ? 'is-active' : ''; ?>" data-line="1"></div>
+            <div class="guest-step-node <?php echo $guest_status_step >= 2 ? ($guest_status_step === 2 ? 'is-current' : 'is-done') : ''; ?>" data-step="2">
+              <div class="guest-step-circle">2</div>
+              <div class="guest-step-label">In Progress</div>
+            </div>
+            <div class="guest-step-line <?php echo $guest_status_step >= 3 ? 'is-active' : ''; ?>" data-line="2"></div>
+            <div class="guest-step-node <?php echo $guest_status_step >= 3 ? 'is-current' : ''; ?>" data-step="3">
+              <div class="guest-step-circle">3</div>
+              <div class="guest-step-label">Arrived</div>
+            </div>
+          </div>
+
+          <div id="guestTrackerRemarksBox" class="guest-tracker-remarks <?php echo trim($guest_staff_remarks) !== '' ? '' : 'is-hidden'; ?>">
+            <strong>Responder / Staff Update:</strong> <span id="guestTrackerRemarksText"><?php echo htmlspecialchars($guest_staff_remarks); ?></span>
+          </div>
+
+          <div class="guest-tracker-notice">
+            Keep this screen open to watch live status updates while responders act on your report. Once you exit this page or hit back, this guest progress view cannot be reopened without an account.
+          </div>
+
+          <div class="guest-tracker-actions">
+            <a href="emergency_form.php?clear_guest_tracker=1" class="guest-tracker-exit-btn">Done / Back to Home</a>
+          </div>
+        </div>
+      <?php else: ?>
       <div class="emergency-page-wrapper">
         <div class="emergency-box-card emergency-box-spaced">
           <h1 class="emergency-title">Minor emergency report</h1>
@@ -229,9 +496,69 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
           </form>
         </div>
       </div>
+      <?php endif; ?>
     </main>
   </div>
 
+  <?php if (!$is_logged_in && $show_guest_tracker): ?>
+  <script>
+    function applyGuestTrackerStep(step, remarks) {
+      const nodes = document.querySelectorAll('.guest-step-node');
+      const lines = document.querySelectorAll('.guest-step-line');
+      nodes.forEach(node => {
+        const nStep = Number(node.getAttribute('data-step') || 1);
+        node.classList.remove('is-current', 'is-done');
+        if (nStep < step) {
+          node.classList.add('is-done');
+        } else if (nStep === step) {
+          node.classList.add('is-current');
+        }
+      });
+      lines.forEach(line => {
+        const lNum = Number(line.getAttribute('data-line') || 1);
+        if (step > lNum) {
+          line.classList.add('is-active');
+        } else {
+          line.classList.remove('is-active');
+        }
+      });
+
+      const remarksBox = document.getElementById('guestTrackerRemarksBox');
+      const remarksText = document.getElementById('guestTrackerRemarksText');
+      if (remarksBox && remarksText) {
+        if (remarks && String(remarks).trim() !== '') {
+          remarksText.textContent = String(remarks).trim();
+          remarksBox.classList.remove('is-hidden');
+        } else {
+          remarksBox.classList.add('is-hidden');
+        }
+      }
+    }
+
+    function clearGuestTrackerSessionOnLeave() {
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon('emergency_form.php?clear_guest_tracker=1&ajax=1');
+      } else {
+        fetch('emergency_form.php?clear_guest_tracker=1&ajax=1', { keepalive: true }).catch(() => {});
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', function () {
+      window.addEventListener('pagehide', clearGuestTrackerSessionOnLeave);
+
+      setInterval(function () {
+        fetch('emergency_form.php?guest_tracker_poll=1', { cache: 'no-store' })
+          .then(res => res.json())
+          .then(data => {
+            if (data && data.active) {
+              applyGuestTrackerStep(Number(data.step || 1), data.staff_remarks || '');
+            }
+          })
+          .catch(() => {});
+      }, 4000);
+    });
+  </script>
+  <?php else: ?>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script>
     const emergencyCategoryConfig = {
@@ -510,5 +837,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       }
     });
   </script>
+  <?php endif; ?>
 </body>
 </html>
+```[cite: 11, 14, 15]
