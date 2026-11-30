@@ -34,6 +34,10 @@
             <p class="success">Account created. You can login now.</p>
         <?php endif; ?>
 
+        <?php if (isset($_GET['reset'])): ?>
+            <p class="success">Password changed. You can login now.</p>
+        <?php endif; ?>
+
         <form id="login-form" action="login.php" method="post" novalidate>
 
             <div class="field">
@@ -52,6 +56,7 @@
             <button type="submit">Login</button>
         </form>
 
+        <p><a href="forgot_password.php">Forgot password?</a></p>
         <p>No account? <a href="register.php">Register here</a></p>
     </div>
 
